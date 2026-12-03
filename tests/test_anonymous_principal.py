@@ -14,12 +14,15 @@ import pytest
 from fakes import FakePolicyStore
 
 from opteryx_access import ANONYMOUS_PRINCIPAL
+from opteryx_access import FIELDNOTES_COLLECTION
 from opteryx_access import Grant
 from opteryx_access import can_administer_pattern
 from opteryx_access import can_perform_action
+from opteryx_access import fieldnote_resource
 from opteryx_access import has_workspace_access
 from opteryx_access import implicit_grants
 from opteryx_access import is_anonymous
+from opteryx_access import validate_pattern
 from opteryx_access import workspace_roles
 from opteryx_access.exceptions import InvalidPatternError
 from opteryx_access.exceptions import InvalidRoleError
@@ -234,3 +237,53 @@ def test_anonymous_cannot_be_issued_a_reserved_workspace():
             role="reader",
             pattern="public.*",
         )
+
+
+# ── Fieldnotes ──────────────────────────────────────────────────────────────
+# A fieldnote is named in grants as `{workspace}.fieldnotes.{name}`, so an
+# owner publishes one exactly as they publish a dataset.
+
+PUBLISHED_FIELDNOTE = [Grant(role="reader", pattern="opteryx.fieldnotes.benchmarks")]
+
+
+def test_a_fieldnote_is_named_in_its_workspaces_fieldnotes_collection():
+    assert FIELDNOTES_COLLECTION == "fieldnotes"
+    assert fieldnote_resource("opteryx", "benchmarks") == "opteryx.fieldnotes.benchmarks"
+
+
+@pytest.mark.parametrize("identity", ANONYMOUS_CALLERS)
+def test_anonymous_reads_a_published_fieldnote(identity):
+    resource = fieldnote_resource("opteryx", "benchmarks")
+    assert can_perform_action(PUBLISHED_FIELDNOTE, resource, "READ", identity=identity)
+
+
+@pytest.mark.parametrize("identity", ANONYMOUS_CALLERS)
+@pytest.mark.parametrize(
+    "resource",
+    [
+        fieldnote_resource("opteryx", "internal"),
+        fieldnote_resource("other", "benchmarks"),
+        "opteryx.benchmarks.runs",
+    ],
+)
+def test_publishing_one_fieldnote_publishes_nothing_else(identity, resource):
+    assert not can_perform_action(PUBLISHED_FIELDNOTE, resource, "READ", identity=identity)
+
+
+@pytest.mark.parametrize("action", ["WRITE", "DELETE", "DROP", "ALTER"])
+def test_anonymous_cannot_change_a_published_fieldnote(action):
+    resource = fieldnote_resource("opteryx", "benchmarks")
+    assert not can_perform_action(PUBLISHED_FIELDNOTE, resource, action, identity=None)
+
+
+def test_publishing_a_dataset_collection_does_not_publish_fieldnotes():
+    resource = fieldnote_resource("opteryx", "benchmarks")
+    assert not can_perform_action(PUBLISHED, resource, "READ", identity=None)
+
+
+def test_a_hyphenated_fieldnote_is_published_only_through_the_whole_collection():
+    with pytest.raises(InvalidPatternError):
+        validate_pattern("opteryx.fieldnotes.wrenchy-bench")
+    every_fieldnote = [Grant(role="reader", pattern=validate_pattern("opteryx.fieldnotes.*"))]
+    resource = fieldnote_resource("opteryx", "wrenchy-bench")
+    assert can_perform_action(every_fieldnote, resource, "READ", identity=None)

@@ -49,6 +49,23 @@ RESERVED_WORKSPACES: tuple[str, ...] = ("public", "personal", "samples", "demo")
 # can't be granted as an independent resource.
 INFORMATION_SCHEMA_COLLECTION = "information_schema"
 
+# Each workspace's fieldnotes, as grants see them: fieldnote `{name}` in
+# workspace `{ws}` is the resource `{ws}.fieldnotes.{name}` (`fieldnote_resource`).
+# A fieldnote is not data -- it is stored at `{ws}/$fieldnotes/items/{name}` and
+# served by control.opteryx -- but naming it here lets an owner publish one the
+# same way they publish a dataset, e.g. `GRANT READ ON ... opteryx.fieldnotes.
+# benchmarks TO anonymous`. RESERVED: no real collection may take this name, or
+# a grant meant for its data would open fieldnotes too (and the reverse).
+#
+# Consequences of sharing the data namespace, chosen deliberately:
+#   * a grant on the whole workspace (`ws.*`) covers its fieldnotes;
+#   * `ws.fieldnotes.*` covers every fieldnote in `ws`;
+#   * a fieldnote whose name is not a literal segment (a hyphen, a leading
+#     digit: `wrenchy-bench`) cannot be named on its own, only reached by
+#     `ws.fieldnotes.*` or `ws.*`. Its resource name is still exact, so
+#     matching is unaffected; only issuing a single-fieldnote policy is.
+FIELDNOTES_COLLECTION = "fieldnotes"
+
 # `$` is reserved for engine-private names, and no grant may reach one.
 #
 # Nothing is stored under such a name today. Declared relationships -- the case
@@ -107,6 +124,15 @@ def is_engine_private(resource: str) -> bool:
     return any(
         segment.startswith(ENGINE_PRIVATE_PREFIX) for segment in normalize(resource).split(".")
     )
+
+
+def fieldnote_resource(workspace: str, name: str) -> str:
+    """The resource name grants match fieldnote `name` in `workspace` against.
+
+    Takes the stored names as they are (the store keys are already lowercase);
+    it is a name to MATCH, never a pattern to issue -- see `FIELDNOTES_COLLECTION`.
+    """
+    return f"{workspace}.{FIELDNOTES_COLLECTION}.{name}"
 
 
 def validate_principal(principal: str) -> str:

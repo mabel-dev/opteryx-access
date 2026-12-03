@@ -96,7 +96,9 @@ from opteryx_access.models import Entitlement
 from opteryx_access.models import Grant
 from opteryx_access.models import Policy
 from opteryx_access.models import parse_policy_claim
+from opteryx_access.patterns import FIELDNOTES_COLLECTION
 from opteryx_access.patterns import RESERVED_WORKSPACES
+from opteryx_access.patterns import fieldnote_resource
 from opteryx_access.patterns import pattern_level
 from opteryx_access.patterns import resource_matches
 from opteryx_access.patterns import validate_entitlement_pattern
@@ -117,6 +119,7 @@ __all__ = [
     "DATA_ACTIONS",
     "ENTITLEABLE_ACTIONS",
     "ENTITLEMENT_KINDS",
+    "FIELDNOTES_COLLECTION",
     "GLOBAL_UNAUTHENTICATED_READ_POLICY",
     "PERSONAL_POLICY",
     "PLATFORM_IDENTITIES",
@@ -154,6 +157,7 @@ __all__ = [
     "entitlement_kinds",
     "entitlement_permits",
     "entitlement_permits_workspace_action",
+    "fieldnote_resource",
     "find_conflict",
     "grant",
     "grants_for_principal",
