@@ -11,7 +11,7 @@ Quick reference:
     from opteryx_access import Grant, action_allowed_for_role, can_perform_action
 
     grants = [Grant(role="writer", pattern="analytics.sales.*")]
-    can_perform_action(grants, "analytics.sales.q1", "DELETE")  # True
+    can_perform_action(grants, "analytics.sales.q1", "DELETE", identity="bob")  # True
 
     from opteryx_access import Policy, PolicyStore, grant, revoke, grants_for_principal
     from opteryx_access.adapters.firestore import FirestorePolicyStore
@@ -44,6 +44,7 @@ from opteryx_access.audit import AUDIT_LOGGER_NAME
 from opteryx_access.audit import set_audit_sink
 from opteryx_access.capability import PermissionsCapability
 from opteryx_access.capability import capability
+from opteryx_access.checks import ANONYMOUS_PRINCIPAL
 from opteryx_access.checks import AUTHENTICATED_READ_POLICY
 from opteryx_access.checks import GLOBAL_UNAUTHENTICATED_READ_POLICY
 from opteryx_access.checks import PERSONAL_POLICY
@@ -59,6 +60,7 @@ from opteryx_access.checks import has_workspace_access
 from opteryx_access.checks import implicit_access
 from opteryx_access.checks import implicit_grants
 from opteryx_access.checks import implicitly_readable_workspaces
+from opteryx_access.checks import is_anonymous
 from opteryx_access.checks import workspace_roles
 from opteryx_access.entitlements import ENTITLEABLE_ACTIONS
 from opteryx_access.entitlements import ENTITLEMENT_KINDS
@@ -109,6 +111,7 @@ from opteryx_access.store import PolicyStore
 
 __all__ = [
     "ACTION_ROLES",
+    "ANONYMOUS_PRINCIPAL",
     "AUDIT_LOGGER_NAME",
     "AUTHENTICATED_READ_POLICY",
     "DATA_ACTIONS",
@@ -158,6 +161,7 @@ __all__ = [
     "implicit_access",
     "implicit_grants",
     "implicitly_readable_workspaces",
+    "is_anonymous",
     "is_valid_role",
     "owned_by",
     "parse_entitlement_claim",

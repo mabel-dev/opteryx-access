@@ -97,11 +97,36 @@ def maintenance_identity() -> str:
     )
 
 
-# The ONLY workspace an anonymous session can read. It holds what the public
-# demo site, the docs' "try it" panels and the notebooks read without a token,
-# so that nothing a newcomer sees in `public` has to double as the open
-# internet's surface.
+# The one workspace an anonymous session reads IMPLICITLY. It holds what the
+# public demo site, the docs' "try it" panels and the notebooks read without a
+# token, so that nothing a newcomer sees in `public` has to double as the open
+# internet's surface. Anything else an anonymous session reads, it reads
+# through a policy issued to `ANONYMOUS_PRINCIPAL`.
 UNAUTHENTICATED_WORKSPACE = "demo"
+
+# The principal a policy names to make data readable by anyone with an internet
+# connection -- `opteryx.benchmarks.*`, say, read by public notebooks with no
+# token. An ordinary issued policy, so it is granted, listed and revoked by the
+# workspace's owners like any other, and it does NOT cap: whoever holds WRITE
+# there through their own policy keeps it.
+#
+# READ ONLY, without exception, enforced twice: `grants.grant` and friends
+# refuse to issue it anything but `reader`, and `can_perform_action` refuses
+# an anonymous caller every action but READ whatever grants it is handed -- so
+# a policy written straight into the store, or a service that hands an
+# anonymous request the wrong grants, still confers nothing but reads.
+#
+# "anonymous" names NOBODY. A caller whose identity is this name is treated as
+# having no identity (no personal namespace, READ only), and whoever issues
+# tokens must never mint one with this `sub` -- otherwise that holder would be
+# the one person in the world reading as everyone.
+ANONYMOUS_PRINCIPAL = "anonymous"
+
+
+def is_anonymous(identity: str | None) -> bool:
+    """Whether `identity` is an anonymous caller: none at all, or `ANONYMOUS_PRINCIPAL`."""
+    return not identity or normalize(identity) == ANONYMOUS_PRINCIPAL
+
 
 # The one identity that OWNS `demo` rather than merely writing it. The demo's
 # data arrives as `CREATE OR REPLACE TABLE demo.... AS SELECT ...` copies run by
@@ -132,6 +157,8 @@ def _implicit(identity: str | None) -> list[tuple[Grant, str]]:
     `implicit_grants` for what each grant is and why.
     """
     held: list[tuple[Grant, str]] = []
+    if is_anonymous(identity):
+        identity = None
     if identity:
         normalized = normalize(identity)
         personal = f"personal.{escape_glob(normalized)}"
@@ -210,6 +237,12 @@ def workspace_roles(
     grants come first, as they are evaluated first everywhere else; issued
     grants follow in the order given. Duplicates are kept: the order is the
     answer, and callers take the first role that permits what they need.
+
+    An anonymous caller holds no role in a workspace through an issued grant:
+    a policy issued to `ANONYMOUS_PRINCIPAL` publishes the data it names, not
+    the workspace around it, so it must not open that workspace's
+    `information_schema` -- the names of everything else in it -- to the open
+    internet. Its implicit `demo` reader role is unaffected.
     """
     target = normalize(workspace)
     roles = [
@@ -217,6 +250,8 @@ def workspace_roles(
         for held, _label in _implicit(identity)
         if normalize(held.pattern).split(".", 1)[0] == target
     ]
+    if is_anonymous(identity):
+        return roles
     roles.extend(
         issued.role for issued in grants if normalize(issued.pattern).split(".", 1)[0] == target
     )
@@ -237,9 +272,12 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     namespace the caller owns.
 
     An anonymous session (no identity) holds no personal namespace: there is
-    no `personal.<nobody>` for it to own. It reads `demo.*` and nothing else
-    (`UNAUTHENTICATED_WORKSPACE`). `public` and `samples` need a signed-in
-    identity: being readable without one is the whole of what `demo` is for.
+    no `personal.<nobody>` for it to own. Implicitly it reads `demo.*` and
+    nothing else (`UNAUTHENTICATED_WORKSPACE`); whatever else it reads comes
+    from policies issued to `ANONYMOUS_PRINCIPAL`, which are not implicit.
+    `public` and `samples` need a signed-in identity: being readable without
+    one is the whole of what `demo` is for. The identity `ANONYMOUS_PRINCIPAL`
+    is treated exactly as no identity.
 
     The personal namespace takes TWO patterns, because `fnmatch` does not
     treat `personal.alice.*` as covering `personal.alice` -- the trailing
@@ -285,11 +323,16 @@ def can_perform_action(
     resource: str,
     action: str,
     *,
-    identity: str | None = None,
+    identity: str | None,
     entitlements: Iterable[Entitlement] = (),
 ) -> bool:
     """Whether any grant in `grants` (plus the identity's implicit grants, plus
     any `entitlements` held) permits `action` on `resource`.
+
+    `identity` is REQUIRED, with no default, so this cannot fail open by being
+    called without one. An anonymous caller is stated, not assumed: pass
+    `identity=None` (or `ANONYMOUS_PRINCIPAL`), and it is READ only. A caller
+    that forgets the argument gets a TypeError, not a decision.
 
     A bare `resource` with no dot is treated as a local, in-session table:
     reading it is always allowed, nothing else is -- there is no workspace to
@@ -327,6 +370,13 @@ def can_perform_action(
     # under such a name today -- see ENGINE_PRIVATE_PREFIX in patterns.py for
     # why the reservation is made ahead of the need.
     if is_engine_private(resource):
+        return False
+
+    # An anonymous caller reads and does nothing else, whatever it was handed:
+    # see `ANONYMOUS_PRINCIPAL`. Decided before any grant or entitlement is
+    # looked at, so no stored policy and no service passing the wrong grants
+    # can turn an anonymous request into a write.
+    if is_anonymous(identity) and action != "READ":
         return False
 
     for entitlement in entitlements:
@@ -417,6 +467,8 @@ def can_administer_pattern(policies: Iterable[Policy], identity: str, pattern: s
         return False
     if is_engine_private(pattern):
         return False
+    if is_anonymous(identity):
+        return False
     identity = normalize(identity)
     for policy in policies:
         if normalize(policy.principal) != identity:
@@ -438,6 +490,8 @@ def has_workspace_access(policies: Iterable[Policy], identity: str) -> bool:
     policy list" and "may export its effective-permissions map"; use
     `can_administer_pattern` before mutating any specific policy.
     """
+    if is_anonymous(identity):
+        return False
     identity = normalize(identity)
     for policy in policies:
         if normalize(policy.principal) == identity and action_allowed_for_role(

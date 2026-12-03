@@ -37,6 +37,7 @@ from opteryx_access.audit import POLICY_CREATED
 from opteryx_access.audit import POLICY_DELETED
 from opteryx_access.audit import POLICY_UPDATED
 from opteryx_access.audit import record_change
+from opteryx_access.checks import ANONYMOUS_PRINCIPAL
 from opteryx_access.checks import can_administer_pattern
 from opteryx_access.exceptions import AccessDeniedError
 from opteryx_access.exceptions import InvalidRoleError
@@ -60,6 +61,22 @@ from opteryx_access.store import PolicyStore
 def _validate_role(role: str) -> None:
     if role not in ROLES:
         raise InvalidRoleError(f"invalid role {role!r}, must be one of: {', '.join(ROLES)}")
+
+
+def _validate_role_for(principal: str, role: str) -> None:
+    """`_validate_role`, plus: `ANONYMOUS_PRINCIPAL` is only ever a `reader`.
+
+    A policy issued to `anonymous` is a read by anyone with an internet
+    connection; anything more would let the open internet change data. The
+    data-plane check refuses an anonymous caller every action but READ in any
+    case -- this is the half that keeps such a policy from being stored.
+    """
+    _validate_role(role)
+    if normalize(principal) == ANONYMOUS_PRINCIPAL and role != "reader":
+        raise InvalidRoleError(
+            f"{ANONYMOUS_PRINCIPAL!r} can only be granted 'reader': a policy issued to it is "
+            f"readable by anyone with an internet connection, and nothing more may be"
+        )
 
 
 def grants_for_principal(store: PolicyStore, *, workspace: str, identity: str) -> list[Grant]:
@@ -168,7 +185,8 @@ def grant(
     casing is the same stored policy.
 
     Raises:
-        InvalidRoleError: `role` is not one of `opteryx_access.roles.ROLES`.
+        InvalidRoleError: `role` is not one of `opteryx_access.roles.ROLES`,
+            or `principal` is `ANONYMOUS_PRINCIPAL` and `role` is not `reader`.
         InvalidPatternError: `principal` does not name one individual, or
             `pattern` is not a usable pattern, names no workspace, or targets
             a reserved resource.
@@ -179,8 +197,8 @@ def grant(
             (see `opteryx_access.checks.can_administer_pattern`).
         PolicyConflictError: see `find_conflict`.
     """
-    _validate_role(role)
     principal = validate_principal(principal)
+    _validate_role_for(principal, role)
     pattern = validate_workspace_pattern(workspace, pattern)
     actor = normalize(actor)
 
@@ -249,6 +267,8 @@ def update_grant(
 
     if normalize(existing_policy.principal) == actor:
         raise SelfAccessError("you cannot modify your own access; ask another owner to do it")
+
+    _validate_role_for(existing_policy.principal, role)
 
     actor_policies = store.list_policies_for_principal(workspace, actor)
     if not can_administer_pattern(
@@ -466,8 +486,8 @@ def bootstrap_workspace(
     validated = []
     seen: set[str] = set()
     for principal, role in grants:
-        _validate_role(role)
         principal = validate_principal(principal)
+        _validate_role_for(principal, role)
         if principal in seen:
             raise PolicyConflictError(
                 f"{principal!r} appears more than once in the bootstrap grants; every "

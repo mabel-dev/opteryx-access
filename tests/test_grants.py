@@ -624,8 +624,8 @@ def test_grants_for_principal_is_ready_to_pass_to_can_perform_action():
     store = FakePolicyStore()
     store.seed("analytics", Policy(principal="bob", role="writer", pattern="analytics.sales.*"))
     grants = grants_for_principal(store, workspace="analytics", identity="bob")
-    assert can_perform_action(grants, "analytics.sales.q1", "DELETE")
-    assert not can_perform_action(grants, "analytics.sales.q1", "DROP")
+    assert can_perform_action(grants, "analytics.sales.q1", "DELETE", identity="bob")
+    assert not can_perform_action(grants, "analytics.sales.q1", "DROP", identity="bob")
 
 
 def test_owned_by_finds_ownership_across_workspaces():

@@ -210,7 +210,7 @@ def test_principal_is_matched_exactly_not_by_pattern():
 def test_implicit_public_read_only_survives_a_conflicting_owner_grant():
     grants = [Grant(role="owner", pattern="public.*")]
     for action in ("WRITE", "DELETE", "DROP", "CREATE", "ALTER"):
-        assert not can_perform_action(grants, "public.security", action)
+        assert not can_perform_action(grants, "public.security", action, identity="alice")
 
 
 def test_public_write_is_reachable_only_by_the_named_platform_identities():
@@ -264,7 +264,9 @@ UNRECOGNIZED_ROLES = ("admin", "superuser", "Owner", "")
 def test_unrecognized_role_permits_no_action(role):
     grants = [Grant(role=role, pattern="analytics.*")]
     for action in ACTION_ROLES:
-        assert not can_perform_action(grants, "analytics.sales.q1", action), action
+        assert not can_perform_action(grants, "analytics.sales.q1", action, identity="alice"), (
+            action
+        )
 
 
 @pytest.mark.parametrize("role", UNRECOGNIZED_ROLES)
@@ -383,7 +385,7 @@ def test_grant_refuses_a_pattern_outside_the_workspace_it_is_stored_in():
                 pattern=pattern,
             )
     stored = [Grant(role=p.role, pattern=p.pattern) for p in store.list_policies("mallory")]
-    assert not can_perform_action(stored, "victim.sales.q1", "DROP")
+    assert not can_perform_action(stored, "victim.sales.q1", "DROP", identity="mallory")
 
 
 def test_update_grant_cannot_move_a_policy_into_another_workspace():
@@ -410,9 +412,9 @@ def test_a_bootstrapped_workspace_grant_does_not_match_another_workspace():
     [policy] = store.list_policies("mallory")
     assert policy.pattern == "mallory.*"
     grants = [Grant(role=policy.role, pattern=policy.pattern)]
-    assert can_perform_action(grants, "mallory.sales.q1", "DROP")
-    assert not can_perform_action(grants, "victim.sales.q1", "DROP")
-    assert not can_perform_action(grants, "mallory_x.sales.q1", "READ")
+    assert can_perform_action(grants, "mallory.sales.q1", "DROP", identity="mallory")
+    assert not can_perform_action(grants, "victim.sales.q1", "DROP", identity="mallory")
+    assert not can_perform_action(grants, "mallory_x.sales.q1", "READ", identity="mallory")
 
 
 @pytest.mark.parametrize("workspace", ["acme", "a", "acme_2026", "x500"])

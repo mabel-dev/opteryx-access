@@ -9,19 +9,19 @@ from opteryx_access.models import Policy
 
 
 def test_local_table_is_read_only():
-    assert can_perform_action([], "orders", "READ")
-    assert not can_perform_action([], "orders", "DELETE")
+    assert can_perform_action([], "orders", "READ", identity="alice")
+    assert not can_perform_action([], "orders", "DELETE", identity="alice")
 
 
 def test_writer_grant_permits_delete_not_drop():
     grants = [Grant(role="writer", pattern="analytics.sales.*")]
-    assert can_perform_action(grants, "analytics.sales.q1", "DELETE")
-    assert not can_perform_action(grants, "analytics.sales.q1", "DROP")
+    assert can_perform_action(grants, "analytics.sales.q1", "DELETE", identity="bob")
+    assert not can_perform_action(grants, "analytics.sales.q1", "DROP", identity="bob")
 
 
 def test_no_matching_grant_denies():
     grants = [Grant(role="writer", pattern="analytics.sales.*")]
-    assert not can_perform_action(grants, "billing.invoices.q1", "READ")
+    assert not can_perform_action(grants, "billing.invoices.q1", "READ", identity="alice")
 
 
 def test_implicit_personal_namespace_owner():
@@ -100,16 +100,22 @@ def test_reserved_workspaces_never_fall_through_to_issued_grants():
     # implicit grant covers is refused, whatever an issued grant says -- a
     # policy that could not have been issued cannot be honoured either.
     grants = [Grant(role="owner", pattern="public.*")]
-    assert not can_perform_action(grants, "public.astronomy.planets", "READ")
-    assert not can_perform_action(grants, "public.astronomy.planets", "DELETE")
+    assert not can_perform_action(grants, "public.astronomy.planets", "READ", identity=None)
+    assert not can_perform_action(grants, "public.astronomy.planets", "DELETE", identity=None)
     assert not can_perform_action(
-        [Grant(role="owner", pattern="samples.*")], "samples.tpch_sf1.lineitem", "READ"
+        [Grant(role="owner", pattern="samples.*")],
+        "samples.tpch_sf1.lineitem",
+        "READ",
+        identity=None,
     )
     assert not can_perform_action(
         [Grant(role="owner", pattern="demo.*")], "demo.security.cisa_kev", "WRITE", identity="alice"
     )
     assert not can_perform_action(
-        [Grant(role="owner", pattern="personal.bob.*")], "personal.bob.notes", "READ", identity="alice"
+        [Grant(role="owner", pattern="personal.bob.*")],
+        "personal.bob.notes",
+        "READ",
+        identity="alice",
     )
 
 
@@ -246,9 +252,11 @@ def test_engine_private_storage_is_denied_to_a_workspace_owner():
     store.
     """
     grants = [Grant(role="owner", pattern="analytics.*")]
-    assert can_perform_action(grants, "analytics.sales.q1", "READ")
+    assert can_perform_action(grants, "analytics.sales.q1", "READ", identity="alice")
     for action in ("READ", "WRITE", "ALTER", "DROP", "CREATE", "GRANT"):
-        assert not can_perform_action(grants, "analytics.$system.relationships", action)
+        assert not can_perform_action(
+            grants, "analytics.$system.relationships", action, identity="alice"
+        )
 
 
 def test_engine_private_storage_is_denied_inside_a_personal_namespace():
@@ -270,5 +278,5 @@ def test_engine_private_storage_cannot_be_administered():
 def test_dollar_prefixed_local_relations_are_unaffected():
     """`$planets`, `$grants` and friends carry no dot and are session-local
     reads, decided before the deny is reached."""
-    assert can_perform_action([], "$planets", "READ")
-    assert not can_perform_action([], "$planets", "WRITE")
+    assert can_perform_action([], "$planets", "READ", identity="alice")
+    assert not can_perform_action([], "$planets", "WRITE", identity="alice")
