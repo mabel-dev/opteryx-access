@@ -427,7 +427,9 @@ workspace's owners maintain `platform` keep working, and it can only add READ.
 Its other half is the row filter in `opteryx_access.visibility`: every service
 passes `visibility_filters(identity=..., billing_account=..., entitlements=...)`
 to the engine, keyed on the namespace `platform.*`, with `billing_account =
-<caller's account>` (a deny-all value when the account is unknown, never `{}`).
+<caller's account> OR billing_account = '*'` (a deny-all value in place of the
+account when it is unknown, never `{}`). `'*'` (`EVERY_ACCOUNT`) marks a row that
+belongs to every account: the standard rate cards in `platform.pricing.rate_card`.
 Exempt: the `data_admin` entitlement, and the identities `opteryx_runner`
 (rebuilds the billing materialized views) and `xb500` (spend check, invoices).
 Every relation in `platform.*` must therefore carry a `billing_account` column.

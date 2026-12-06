@@ -37,6 +37,17 @@ ROW_FILTERED_NAMESPACE = f"{PLATFORM_WORKSPACE}.*"
 # The column every relation in `ROW_FILTERED_NAMESPACE` carries.
 ROW_FILTER_COLUMN = "billing_account"
 
+# The `billing_account` value of a row that belongs to EVERY account: reference
+# data every account may read, the standard rate cards in
+# `platform.pricing.rate_card` above all (a negotiated card carries its own
+# account). Every non-exempt caller sees rows with their own account OR this.
+#
+# `*` because it can never be a billing account: account ids are generated
+# alphanumerics, and a workspace or identity name -- which the event stream
+# writes into the column for storage samples -- cannot contain it. Compared
+# with `Eq`, so it is a literal, not a glob.
+EVERY_ACCOUNT = "*"
+
 # The entitlement (as issued by the identity system) that lifts the filter:
 # holders see every account's rows -- platform health, support.
 DATA_ADMIN_ENTITLEMENT = "data_admin"
@@ -108,12 +119,21 @@ def visibility_filters(
     forget the account and get the exempt answer.
 
     Returns `{}` for an exempt caller (see `is_row_filter_exempt`), otherwise
-    `{ROW_FILTERED_NAMESPACE: [(ROW_FILTER_COLUMN, "Eq", account)]}` -- with
-    `DENY_ALL_ACCOUNT` as the account when it is unknown.
+    `{ROW_FILTERED_NAMESPACE: [[(col, "Eq", account)], [(col, "Eq", EVERY_ACCOUNT)]]}`
+    -- the caller's rows or every account's -- with `DENY_ALL_ACCOUNT` as the
+    account when it is unknown. A caller with no account still sees the rows
+    belonging to every account (the standard rate cards), which is no one's.
     """
     if is_row_filter_exempt(
         identity=identity, billing_account=billing_account, entitlements=entitlements
     ):
         return {}
     account = (billing_account or "").strip() or DENY_ALL_ACCOUNT
-    return {ROW_FILTERED_NAMESPACE: [(ROW_FILTER_COLUMN, "Eq", account)]}
+    # Disjunctive normal form: each inner list is one clause, the rows served
+    # are those passing ANY clause.
+    return {
+        ROW_FILTERED_NAMESPACE: [
+            [(ROW_FILTER_COLUMN, "Eq", account)],
+            [(ROW_FILTER_COLUMN, "Eq", EVERY_ACCOUNT)],
+        ]
+    }

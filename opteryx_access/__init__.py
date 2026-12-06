@@ -114,6 +114,7 @@ from opteryx_access.roles import role_outranks_or_equals
 from opteryx_access.store import PolicyStore
 from opteryx_access.visibility import DATA_ADMIN_ENTITLEMENT
 from opteryx_access.visibility import DENY_ALL_ACCOUNT
+from opteryx_access.visibility import EVERY_ACCOUNT
 from opteryx_access.visibility import ROW_FILTER_COLUMN
 from opteryx_access.visibility import ROW_FILTER_EXEMPT_BILLING_ACCOUNTS
 from opteryx_access.visibility import ROW_FILTER_EXEMPT_IDENTITIES
@@ -131,6 +132,7 @@ __all__ = [
     "DENY_ALL_ACCOUNT",
     "ENTITLEABLE_ACTIONS",
     "ENTITLEMENT_KINDS",
+    "EVERY_ACCOUNT",
     "FIELDNOTES_COLLECTION",
     "GLOBAL_UNAUTHENTICATED_READ_POLICY",
     "PERSONAL_POLICY",
