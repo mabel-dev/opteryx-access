@@ -146,15 +146,39 @@ UNAUTHENTICATED_WORKSPACE_OWNER = "xb500"
 PERSONAL_POLICY = "always-allow-personal"
 GLOBAL_UNAUTHENTICATED_READ_POLICY = "always-allow-read-global-unauthenticated"
 AUTHENTICATED_READ_POLICY = "always-allow-read-any-authenticated-user"
+PLATFORM_READ_POLICY = "always-allow-read-platform-own-billing-account"
 PLATFORM_MAINTENANCE_POLICY = "always-allow-platform-maintenance"
 VIRTUAL_INFORMATION_SCHEMA_POLICY = "virtual-information-schema"
+
+
+# The platform's own workspace: billing, usage and audit relations about every
+# account, each row naming the account it belongs to in `billing_account`.
+#
+# READABLE BY ANY SIGNED-IN IDENTITY, and every row filtered to the caller's
+# billing account (`opteryx_access.visibility`). The grant and the filter are
+# one decision, stated in this package so no service carries a list of its own:
+# a per-service list of readable relations drifted between services, and
+# because views run with the caller's rights, a grant on a view without the
+# relations it expands to was a grant on nothing.
+#
+# A FLOOR, NOT A CAP -- unlike every other implicit grant. `public` is capped at
+# reader so that no policy can make it writable; `platform` holds issued
+# policies (its owners, the identities that maintain it) that must keep
+# working, so this grant is consulted AFTER them and can only add READ.
+#
+# What this opens, deliberately: within a shared billing account every member
+# reads the account's rows, including `platform.billing.events` -- who ran
+# what, and the SQL. That is the audit trail an account's members get.
+PLATFORM_WORKSPACE = "platform"
 
 
 def _implicit(identity: str | None) -> list[tuple[Grant, str]]:
     """Every implicit grant `identity` holds, in evaluation order, with its label.
 
     The single declaration behind `implicit_grants` and `implicit_access`; see
-    `implicit_grants` for what each grant is and why.
+    `implicit_grants` for what each grant is and why. The FLOOR grants
+    (`_floor`) are not here: they are evaluated after issued grants, not
+    before them.
     """
     held: list[tuple[Grant, str]] = []
     if is_anonymous(identity):
@@ -191,7 +215,22 @@ def _implicit(identity: str | None) -> list[tuple[Grant, str]]:
     return held
 
 
-def implicit_access(resource: str, identity: str | None) -> tuple[Grant, str] | None:
+def _floor(identity: str | None) -> list[tuple[Grant, str]]:
+    """Implicit grants that ADD to what a caller holds but never cap it.
+
+    `can_perform_action` consults these only after the issued grants have
+    failed, so an issued policy over the same pattern -- `writer` on
+    `platform.*`, say -- is decided by that policy, and this can only turn a
+    refusal into a READ. Signed-in identities only.
+    """
+    if is_anonymous(identity):
+        return []
+    return [(Grant(role="reader", pattern=f"{PLATFORM_WORKSPACE}.*"), PLATFORM_READ_POLICY)]
+
+
+def implicit_access(
+    resource: str, identity: str | None, *, include_floor: bool = True
+) -> tuple[Grant, str] | None:
     """The implicit grant that decides `resource` for `identity`, and its label.
 
     The first implicit grant whose pattern covers `resource` -- the same one
@@ -202,10 +241,17 @@ def implicit_access(resource: str, identity: str | None) -> tuple[Grant, str] | 
     For the service that has to report WHY a read is allowed: the label is the
     rule that applied (`PERSONAL_POLICY`, `AUTHENTICATED_READ_POLICY`, ...), so
     no service re-derives it from the workspace name.
+
+    FLOOR grants (`platform.*`) come last, after every capping one. They are
+    evaluated after ISSUED grants too, which this function never sees: a
+    service that wants to report the issued policy where one applies passes
+    `include_floor=False`, looks for that policy, and asks again with the
+    floor only if none covers the resource.
     """
     if resource.count(".") == 0 or is_engine_private(resource):
         return None
-    for held, label in _implicit(identity):
+    candidates = _implicit(identity) + (_floor(identity) if include_floor else [])
+    for held, label in candidates:
         if resource_matches(resource, held.pattern):
             return held, label
     return None
@@ -222,7 +268,7 @@ def implicitly_readable_workspaces(identity: str | None) -> frozenset[str]:
     """
     return frozenset(
         normalize(held.pattern).split(".", 1)[0]
-        for held, _label in _implicit(identity)
+        for held, _label in _implicit(identity) + _floor(identity)
         if action_allowed_for_role(held.role, "READ")
     )
 
@@ -254,6 +300,11 @@ def workspace_roles(
         return roles
     roles.extend(
         issued.role for issued in grants if normalize(issued.pattern).split(".", 1)[0] == target
+    )
+    roles.extend(
+        held.role
+        for held, _label in _floor(identity)
+        if normalize(held.pattern).split(".", 1)[0] == target
     )
     return roles
 
@@ -313,9 +364,14 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     the catalog of every account on the platform, forever, to be forked once.
     Someone who wants to look before forking can still `SELECT` from it.
 
+    `platform.*` is readable by any signed-in identity, row-filtered to the
+    caller's billing account (see `PLATFORM_WORKSPACE`). It is LAST, and it is
+    a floor rather than a cap: `can_perform_action` reaches it only after the
+    issued grants, so it never limits what a policy over `platform` confers.
+
     Each grant's reporting label is available through `implicit_access`.
     """
-    return [held for held, _label in _implicit(identity)]
+    return [held for held, _label in _implicit(identity) + _floor(identity)]
 
 
 def can_perform_action(
@@ -383,7 +439,7 @@ def can_perform_action(
         if entitlement_permits(entitlement, resource, action):
             return True
 
-    for implicit in implicit_grants(identity):
+    for implicit, _label in _implicit(identity):
         if resource_matches(resource, implicit.pattern):
             return action_allowed_for_role(implicit.role, action)
 
@@ -401,6 +457,13 @@ def can_perform_action(
     for grant in grants:
         if action_allowed_for_role(grant.role, action) and resource_matches(
             resource, grant.pattern
+        ):
+            return True
+
+    # Floors last: they add to what the issued grants allow and never cap it.
+    for floor, _label in _floor(identity):
+        if action_allowed_for_role(floor.role, action) and resource_matches(
+            resource, floor.pattern
         ):
             return True
 

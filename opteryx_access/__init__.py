@@ -50,6 +50,8 @@ from opteryx_access.checks import GLOBAL_UNAUTHENTICATED_READ_POLICY
 from opteryx_access.checks import PERSONAL_POLICY
 from opteryx_access.checks import PLATFORM_IDENTITIES
 from opteryx_access.checks import PLATFORM_MAINTENANCE_POLICY
+from opteryx_access.checks import PLATFORM_READ_POLICY
+from opteryx_access.checks import PLATFORM_WORKSPACE
 from opteryx_access.checks import UNAUTHENTICATED_WORKSPACE
 from opteryx_access.checks import UNAUTHENTICATED_WORKSPACE_OWNER
 from opteryx_access.checks import VIRTUAL_INFORMATION_SCHEMA_POLICY
@@ -110,6 +112,14 @@ from opteryx_access.roles import ROLES
 from opteryx_access.roles import is_valid_role
 from opteryx_access.roles import role_outranks_or_equals
 from opteryx_access.store import PolicyStore
+from opteryx_access.visibility import DATA_ADMIN_ENTITLEMENT
+from opteryx_access.visibility import DENY_ALL_ACCOUNT
+from opteryx_access.visibility import ROW_FILTER_COLUMN
+from opteryx_access.visibility import ROW_FILTER_EXEMPT_BILLING_ACCOUNTS
+from opteryx_access.visibility import ROW_FILTER_EXEMPT_IDENTITIES
+from opteryx_access.visibility import ROW_FILTERED_NAMESPACE
+from opteryx_access.visibility import is_row_filter_exempt
+from opteryx_access.visibility import visibility_filters
 
 __all__ = [
     "ACTION_ROLES",
@@ -117,6 +127,8 @@ __all__ = [
     "AUDIT_LOGGER_NAME",
     "AUTHENTICATED_READ_POLICY",
     "DATA_ACTIONS",
+    "DATA_ADMIN_ENTITLEMENT",
+    "DENY_ALL_ACCOUNT",
     "ENTITLEABLE_ACTIONS",
     "ENTITLEMENT_KINDS",
     "FIELDNOTES_COLLECTION",
@@ -124,9 +136,15 @@ __all__ = [
     "PERSONAL_POLICY",
     "PLATFORM_IDENTITIES",
     "PLATFORM_MAINTENANCE_POLICY",
+    "PLATFORM_READ_POLICY",
+    "PLATFORM_WORKSPACE",
     "POLICY_ADMINISTRATION_ACTIONS",
     "RESERVED_WORKSPACES",
     "ROLES",
+    "ROW_FILTERED_NAMESPACE",
+    "ROW_FILTER_COLUMN",
+    "ROW_FILTER_EXEMPT_BILLING_ACCOUNTS",
+    "ROW_FILTER_EXEMPT_IDENTITIES",
     "SCOPE_SEPARATOR",
     "UNAUTHENTICATED_WORKSPACE",
     "UNAUTHENTICATED_WORKSPACE_OWNER",
@@ -166,6 +184,7 @@ __all__ = [
     "implicit_grants",
     "implicitly_readable_workspaces",
     "is_anonymous",
+    "is_row_filter_exempt",
     "is_valid_role",
     "owned_by",
     "parse_entitlement_claim",
@@ -186,5 +205,6 @@ __all__ = [
     "validate_principal",
     "validate_workspace",
     "validate_workspace_pattern",
+    "visibility_filters",
     "workspace_roles",
 ]

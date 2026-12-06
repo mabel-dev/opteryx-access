@@ -201,7 +201,13 @@ def test_implicitly_readable_workspaces():
     # A starting point for listing, not a decision. An anonymous caller starts,
     # and ends, at `demo`.
     assert implicitly_readable_workspaces(None) == {"demo"}
-    assert implicitly_readable_workspaces("alice") == {"personal", "public", "samples", "demo"}
+    assert implicitly_readable_workspaces("alice") == {
+        "personal",
+        "public",
+        "samples",
+        "demo",
+        "platform",
+    }
 
 
 def test_workspace_roles_puts_implicit_first_then_issued():

@@ -36,10 +36,11 @@ and what it changes come from one evaluation.
 
 from opteryx_access.actions import ACTION_ROLES
 from opteryx_access.checks import PLATFORM_IDENTITIES
+from opteryx_access.checks import _floor
+from opteryx_access.checks import _implicit
 from opteryx_access.checks import can_administer_pattern
 from opteryx_access.checks import can_perform_action
 from opteryx_access.checks import can_perform_workspace_action
-from opteryx_access.checks import implicit_grants
 from opteryx_access.checks import maintenance_identity
 from opteryx_access.entitlements import parse_entitlement_claim
 from opteryx_access.entitlements import resolve_entitlements
@@ -261,7 +262,14 @@ class PermissionsCapability:
             for entitlement in resolve_entitlements(entitlements or (), principal=identity)
         ]
 
-        held = implicit_grants(identity) + _grants(policies)
+        # Evaluation order: capping implicit grants, issued grants, then the
+        # floors (`platform.*`), which are reached only when nothing above
+        # allowed the action.
+        held = (
+            [grant for grant, _label in _implicit(identity)]
+            + _grants(policies)
+            + [grant for grant, _label in _floor(identity)]
+        )
         rows.extend(
             {
                 "pattern": held_grant.pattern,

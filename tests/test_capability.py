@@ -245,6 +245,8 @@ def test_grants_lists_implicit_first_then_issued():
         ("samples.*", "reader"),
         ("demo.*", "reader"),
         ("analytics.*", "writer"),
+        # The platform floor is evaluated after issued grants, so it lists last.
+        ("platform.*", "reader"),
     ]
 
 
@@ -293,8 +295,9 @@ def test_grants_rows_carry_the_object_level():
 
 
 def test_owner_reports_strictly_more_than_writer():
-    owner = capability().grants("x", [{"pattern": "ws.*", "role": "owner"}])[-1]
-    writer = capability().grants("x", [{"pattern": "ws.*", "role": "writer"}])[-1]
+    owner = capability().grants("x", [{"pattern": "ws.*", "role": "owner"}])[-2]
+    writer = capability().grants("x", [{"pattern": "ws.*", "role": "writer"}])[-2]
+    assert owner["pattern"] == writer["pattern"] == "ws.*"
     owner_actions = {a.strip() for a in owner["actions"].split(", ")}
     writer_actions = {a.strip() for a in writer["actions"].split(", ")}
     assert writer_actions < owner_actions
@@ -317,6 +320,7 @@ def test_reported_grants_agree_with_what_is_enforced():
         "samples.*": "samples.tpch_sf1.lineitem",
         "demo.*": "demo.security.cisa_kev",
         "ws.*": "ws.coll.tbl",
+        "platform.*": "platform.billing.charges_daily",
     }
     for row in cap.grants(context.user, context.access_policies):
         reported = {a.strip() for a in row["actions"].split(", ")}
@@ -335,6 +339,7 @@ def test_grants_skips_malformed_policies():
         "samples.*",
         "demo.*",
         "ws.*",
+        "platform.*",
     ]
 
 
@@ -501,8 +506,9 @@ def test_capability_honours_entitlement_names_from_the_execution_context():
     )
     assert permissions.can_perform_action(entitled, "public.ops.nightly", "AUTOMATE")
     assert permissions.can_perform_action(entitled, "platform.ingest.hourly", "AUTOMATE")
-    # Operations, not data.
-    assert not permissions.can_perform_action(entitled, "platform.ingest.hourly", "READ")
+    # Operations, not data. (READ in `platform` is any signed-in identity's
+    # through the platform floor grant; the entitlement adds no data access.)
+    assert not permissions.can_perform_action(entitled, "platform.ingest.hourly", "WRITE")
 
     # No attribute at all: read as "holds none", not as an error, so an engine
     # that does not carry the claim yet behaves exactly as it did before.
@@ -561,7 +567,14 @@ def test_show_grants_reports_entitlements_first():
     # row for one that was granted.
     assert rows[0]["role"] not in ROLES
     # The implicit and issued grants still follow, unchanged.
-    assert [row["role"] for row in rows[2:]] == ["owner", "owner", "reader", "reader", "reader"]
+    assert [row["role"] for row in rows[2:]] == [
+        "owner",
+        "owner",
+        "reader",
+        "reader",
+        "reader",
+        "reader",
+    ]
 
 
 def test_show_grants_without_the_names_is_unchanged():

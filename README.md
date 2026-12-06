@@ -403,13 +403,15 @@ Some access is held without a policy having been issued for it, declared once in
 | Everyone, signed in or not | `reader` on `demo.*` | The ONE workspace readable without a token: what the demo site, the docs' "try it" panels and the notebooks read anonymously; not listed |
 | `PLATFORM_IDENTITIES` | `writer` on `public.*`, `samples.*`, `demo.*` | Something has to load and compact them |
 | `xb500` only | `owner` on `demo.*` (in place of `writer`) | The demo is rebuilt by `CREATE OR REPLACE TABLE` copies out of `public`, and replacing a table is the DROP tier |
+| Any signed-in identity | `reader` on `platform.*` -- a FLOOR, see below | Billing, usage and audit relations; every row filtered to the caller's own billing account (`visibility.visibility_filters`) |
 
 Each is reported under a policy label, so a service saying WHY a caller may
 read something never works it out from the workspace name: `implicit_access`
 returns the deciding grant and its label (`always-allow-personal`,
 `always-allow-read-any-authenticated-user`,
 `always-allow-read-global-unauthenticated`,
-`always-allow-platform-maintenance`). `implicitly_readable_workspaces` is where
+`always-allow-platform-maintenance`, `always-allow-read-platform-own-billing-account`).
+`implicitly_readable_workspaces` is where
 a listing for a caller with no issued policies starts, and `workspace_roles`
 answers "what does this caller hold anywhere in this workspace" -- the
 question behind `information_schema` visibility.
@@ -419,7 +421,18 @@ no policy can be written for. Entitlements generalize it to authority the
 identity system issues by name -- see "Entitlements: operations, not data"
 above -- and are consulted just ahead of the table below.
 
-These are checked **before** issued grants and **cap** what they cover: a
+**`platform.*` is the exception: a floor, not a cap.** It is consulted AFTER
+the issued grants, so the policies that let `opteryx_runner`, `xb500` and the
+workspace's owners maintain `platform` keep working, and it can only add READ.
+Its other half is the row filter in `opteryx_access.visibility`: every service
+passes `visibility_filters(identity=..., billing_account=..., entitlements=...)`
+to the engine, keyed on the namespace `platform.*`, with `billing_account =
+<caller's account>` (a deny-all value when the account is unknown, never `{}`).
+Exempt: the `data_admin` entitlement, and the identities `opteryx_runner`
+(rebuilds the billing materialized views) and `xb500` (spend check, invoices).
+Every relation in `platform.*` must therefore carry a `billing_account` column.
+
+The other implicit grants are checked **before** issued grants and **cap** what they cover: a
 resource in `public.` or in your own `personal.` is answered there and never
 falls through, which is what makes `public.` read-only however broad a policy
 someone holds over it. A resource in ANY reserved workspace that no implicit
