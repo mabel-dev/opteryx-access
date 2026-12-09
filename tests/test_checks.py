@@ -99,9 +99,6 @@ def test_reserved_workspaces_never_fall_through_to_issued_grants():
     # the cap is a property of the reserved NAME: a resource there that no
     # implicit grant covers is refused, whatever an issued grant says -- a
     # policy that could not have been issued cannot be honoured either.
-    grants = [Grant(role="owner", pattern="public.*")]
-    assert not can_perform_action(grants, "public.astronomy.planets", "READ", identity=None)
-    assert not can_perform_action(grants, "public.astronomy.planets", "DELETE", identity=None)
     assert not can_perform_action(
         [Grant(role="owner", pattern="samples.*")],
         "samples.tpch_sf1.lineitem",

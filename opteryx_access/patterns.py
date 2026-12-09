@@ -40,9 +40,14 @@ _GLOB_CHARACTERS = "*?["
 # Workspaces that are never grantable through a policy -- access to them is
 # decided by `implicit_grants` instead of the access-policy documents this
 # package manages: owner-only for "personal", a reader grant for every
-# signed-in identity on "public" and "samples", and a reader grant for
-# everyone, signed in or not, on "demo".
-RESERVED_WORKSPACES: tuple[str, ...] = ("public", "personal", "samples", "demo")
+# signed-in identity on "samples", and a reader grant for everyone, signed in
+# or not, on "demo".
+#
+# "public" is NOT reserved: it is an ordinary workspace whose access comes from
+# issued policies (`anonymous` reader on `public.*`, an owner policy for the
+# identity that maintains it). Its implicit grants in `checks._implicit` are
+# transitional and go once those policies are issued.
+RESERVED_WORKSPACES: tuple[str, ...] = ("personal", "samples", "demo")
 
 # Synthetic per-workspace collection generated on the fly for whoever already
 # has access to that workspace. It has no real catalog entry of its own, so it

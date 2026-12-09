@@ -171,7 +171,7 @@ def test_scope_pattern():
     assert scope_pattern("acme") == "acme.*"
     assert scope_pattern("acme.pipelines") == "acme.pipelines.*"
     assert scope_pattern("acme.*") == "acme.*"
-    assert scope_pattern("public") == "public.*"  # reserved is fine for an entitlement
+    assert scope_pattern("samples") == "samples.*"  # reserved is fine for an entitlement
     with pytest.raises(InvalidPatternError):
         scope_pattern("")
 
@@ -283,6 +283,6 @@ def test_an_entitlement_is_not_a_role():
 def test_entitlement_patterns_may_name_a_reserved_workspace():
     # This is what separates an entitlement pattern from a policy pattern, and
     # `automation_admin::public` depends on it.
-    validate_entitlement_pattern("public.*")
+    validate_entitlement_pattern("samples.*")
     with pytest.raises(InvalidPatternError):
-        validate_pattern("public.*")
+        validate_pattern("samples.*")

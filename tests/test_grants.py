@@ -96,15 +96,15 @@ def test_grant_rejects_authority_outside_owned_pattern():
 
 
 def test_grant_rejects_reserved_resource():
-    store = _owner_store(pattern="public.*")
+    store = _owner_store(pattern="samples.*")
     with pytest.raises(InvalidPatternError):
         grant(
             store,
             actor="alice",
-            workspace="public",
+            workspace="samples",
             principal="bob",
             role="reader",
-            pattern="public.security",
+            pattern="samples.tpch_sf1",
         )
 
 
@@ -472,7 +472,7 @@ def test_bootstrap_workspace_refuses_if_already_bootstrapped():
 def test_bootstrap_workspace_rejects_reserved_workspace():
     store = FakePolicyStore()
     with pytest.raises(InvalidPatternError):
-        bootstrap_workspace(store, actor="alice", workspace="public", grants=[("alice", "owner")])
+        bootstrap_workspace(store, actor="alice", workspace="samples", grants=[("alice", "owner")])
 
 
 def test_bootstrap_workspace_requires_an_owner():

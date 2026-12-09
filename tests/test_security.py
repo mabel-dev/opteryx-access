@@ -115,7 +115,7 @@ def test_principal_matching_is_exact_not_glob():
 
 
 @pytest.mark.parametrize(
-    "pattern", ["public.security", "Public.security", "PUBLIC.security", "PeRsOnAl.alice.*"]
+    "pattern", ["samples.tpch_sf1", "Samples.tpch_sf1", "SAMPLES.tpch_sf1", "PeRsOnAl.alice.*"]
 )
 def test_reserved_workspace_check_is_case_insensitive(pattern):
     # Names are normalized before anything looks at them, so a reserved
@@ -135,17 +135,17 @@ def test_reserved_workspace_cannot_be_reached_by_a_partial_glob(pattern):
 
 def test_reserved_workspace_cannot_be_granted_even_by_a_pattern_owner():
     store = FakePolicyStore()
-    # Contrived: even if an owner grant somehow existed scoped to "public.*",
+    # Contrived: even if an owner grant somehow existed scoped to "samples.*",
     # granting *through* it must still be rejected.
-    store.seed("public", Policy(principal="alice", role="owner", pattern="public.*"))
+    store.seed("samples", Policy(principal="alice", role="owner", pattern="samples.*"))
     with pytest.raises(InvalidPatternError):
         grant(
             store,
             actor="alice",
-            workspace="public",
+            workspace="samples",
             principal="bob",
             role="reader",
-            pattern="public.security",
+            pattern="samples.tpch_sf1",
         )
 
 
@@ -340,7 +340,7 @@ ESCAPING_WORKSPACES = [
     "",
     "1victim",
     "$victim",
-    "public",
+    "samples",
 ]
 
 

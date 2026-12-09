@@ -387,7 +387,15 @@ Rules, all enforced by `validate_pattern`:
   `pub*`. This is what makes the reserved-workspace check a plain membership
   test rather than a match against every reserved name, with no evasion to
   reason about.
-- `public`, `personal`, and `information_schema` remain non-grantable.
+- `personal`, `samples`, `demo` and `information_schema` remain non-grantable.
+  `public` is an ordinary workspace since 0.2.23: what anyone may read there is
+  an issued `anonymous` policy, and its maintainer holds an issued owner
+  policy. Its implicit grants below are transitional and go once those
+  policies are issued.
+- **A name starting with `_` cannot be named in a policy**, because a literal
+  segment starts with a letter. `_`-prefixed datasets are hidden from listings,
+  not from access: reach them with a `*` segment (`public.security.*` covers
+  `public.security._cve_risk_signals`).
 
 ## Implicit grants, and the `public` exception
 

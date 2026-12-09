@@ -232,11 +232,30 @@ def test_anonymous_cannot_be_issued_a_reserved_workspace():
         grant(
             _opteryx_store(),
             actor="justin",
-            workspace="public",
+            workspace="samples",
             principal="anonymous",
             role="reader",
-            pattern="public.*",
+            pattern="samples.*",
         )
+
+
+def test_anonymous_can_be_issued_public():
+    # `public` is an ordinary workspace: what the open internet reads there is
+    # an issued `anonymous` policy, not an implicit grant.
+    store = FakePolicyStore()
+    store.seed("public", Policy(principal="justin", role="owner", pattern="public.*"))
+    grant(
+        store,
+        actor="justin",
+        workspace="public",
+        principal="anonymous",
+        role="reader",
+        pattern="public.*",
+    )
+    issued = [Grant(role="reader", pattern="public.*")]
+    assert can_perform_action(issued, "public.security.cisa_kev", "READ", identity=None)
+    assert can_perform_action(issued, "public.security._cve_risk_signals", "READ", identity=None)
+    assert not can_perform_action(issued, "public.security.cisa_kev", "WRITE", identity=None)
 
 
 # ── Fieldnotes ──────────────────────────────────────────────────────────────

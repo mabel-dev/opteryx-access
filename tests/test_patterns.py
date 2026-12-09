@@ -102,7 +102,7 @@ def test_validate_pattern_rejects_unusable_patterns(pattern):
         validate_pattern(pattern)
 
 
-@pytest.mark.parametrize("pattern", ["public.security", "personal.alice.*", "Public.security"])
+@pytest.mark.parametrize("pattern", ["samples.tpch_sf1", "personal.alice.*", "Samples.tpch_sf1"])
 def test_validate_pattern_rejects_reserved_workspaces(pattern):
     with pytest.raises(InvalidPatternError):
         validate_pattern(pattern)
