@@ -386,10 +386,9 @@ Rules, all enforced by `validate_pattern`:
   test rather than a match against every reserved name, with no evasion to
   reason about.
 - `personal`, `samples`, `demo` and `information_schema` remain non-grantable.
-  `public` is an ordinary workspace since 0.2.23: what anyone may read there is
-  an issued `anonymous` policy, and its maintainer holds an issued owner
-  policy. Its implicit grants below are transitional and go once those
-  policies are issued.
+  `public` is an ordinary workspace: what anyone may read there is an issued
+  `anonymous` policy, and its maintainers hold issued owner policies. It holds
+  no implicit grants (removed in 0.2.24; 0.2.23 still carried them).
 - **A name starting with `_` cannot be named in a policy**, because a literal
   segment starts with a letter. `_`-prefixed datasets are hidden from listings,
   not from access: reach them with a `*` segment (`public.security.*` covers
