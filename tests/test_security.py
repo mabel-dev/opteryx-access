@@ -201,36 +201,47 @@ def test_principal_is_matched_exactly_not_by_pattern():
 
 
 # ---------------------------------------------------------------------------
-# Implicit grants: public/personal must cap at their declared role no matter
+# Implicit grants: samples/demo/personal must cap at their declared role no matter
 # what an issued policy claims, in both directions (a stronger AND a weaker
 # issued policy must not change the outcome).
 # ---------------------------------------------------------------------------
 
 
-def test_implicit_public_read_only_survives_a_conflicting_owner_grant():
-    grants = [Grant(role="owner", pattern="public.*")]
+def test_implicit_samples_read_only_survives_a_conflicting_owner_grant():
+    grants = [Grant(role="owner", pattern="samples.*")]
     for action in ("WRITE", "DELETE", "DROP", "CREATE", "ALTER"):
-        assert not can_perform_action(grants, "public.security", action, identity="alice")
+        assert not can_perform_action(grants, "samples.tpch_sf1.lineitem", action, identity="alice")
 
 
-def test_public_write_is_reachable_only_by_the_named_platform_identities():
-    # The `public` write exception is granted by name, to a closed set. It is
+def test_samples_write_is_reachable_only_by_the_named_platform_identities():
+    # The implicit write exception is granted by name, to a closed set. It is
     # not something an issued policy, an unusual role, or a lookalike identity
     # can talk its way into -- the only way in is to *be* one of those names,
     # which is why they have to be unregisterable wherever accounts are made.
-    owner_everywhere = [Grant(role="owner", pattern="public.*")]
+    owner_everywhere = [Grant(role="owner", pattern="samples.*")]
     for identity in (None, "alice", "federator2", "xb5000", "not-federator"):
         assert not can_perform_action(
-            owner_everywhere, "public.security.cves", "WRITE", identity=identity
+            owner_everywhere, "samples.tpch_sf1.lineitem", "WRITE", identity=identity
         )
 
 
-def test_platform_identities_cannot_drop_or_grant_in_public():
-    # The exception is writer-tier. Nothing about being a platform identity
-    # confers the owner-tier actions on a namespace nobody owns.
+def test_platform_identities_cannot_drop_or_grant_in_samples():
+    # The implicit exception is writer-tier. Nothing about being a platform
+    # identity confers the owner-tier actions on a namespace nobody owns.
     for identity in ("federator", "xb500"):
         for action in ("DROP", "ALTER", "GRANT", "REVOKE", "MANIFEST", "AUTOMATE"):
-            assert not can_perform_action([], "public.security.cves", action, identity=identity)
+            assert not can_perform_action(
+                [], "samples.tpch_sf1.lineitem", action, identity=identity
+            )
+
+
+def test_a_lookalike_identity_gets_nothing_from_a_platform_owner_policy_shape():
+    # Owner on `public.*` is ISSUED policy: it belongs to whoever holds it, by
+    # name. A lookalike of a platform identity holds none and so gets nothing.
+    for identity in (None, "federator2", "xb5000", "not-federator"):
+        assert not can_perform_action(
+            [], "public.security.cves", "WRITE", identity=identity
+        )
 
 
 def test_implicit_personal_owner_survives_a_conflicting_reader_grant():

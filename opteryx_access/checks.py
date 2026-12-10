@@ -45,17 +45,16 @@ from opteryx_access.patterns import is_engine_private
 from opteryx_access.patterns import normalize
 from opteryx_access.patterns import resource_matches
 
-# Identities that maintain the `public` workspace rather than merely read it:
-# the platform's own automation. `public` holds curated open data (GDELT,
-# vulnerability feeds, and the rest) that something has to load and keep
-# compacted, and `public` is a reserved workspace -- `validate_pattern` refuses
-# to write a policy over it, so this access cannot be issued as a grant no
-# matter who asks. Declared here instead, as the one place the exception is
-# stated.
+# The platform's own automation identities. `public` is an ordinary workspace,
+# so what they hold there is ISSUED policy (owner on `public.*`), not anything
+# declared here; `GRANT`/`REVOKE` refuse them (`_refuse_platform_identity`), so
+# those rows are provisioned, never granted through SQL. What IS declared here
+# is their implicit access to the reserved workspaces (`samples`, `demo`), where
+# no policy can be issued.
 #
 # This is deliberately a short, closed list of platform identities, not a role
-# or a flag on an account: it is an exception to "public is read-only for
-# everyone", and an exception that anything could opt into would not be one.
+# or a flag on an account: an exception that anything could opt into would not
+# be one.
 # Everything held here is reported by `SHOW GRANTS` for these identities (see
 # `opteryx_access.capability`), so it is at least visible where a policy row
 # would have been.
@@ -161,8 +160,8 @@ VIRTUAL_INFORMATION_SCHEMA_POLICY = "virtual-information-schema"
 # because views run with the caller's rights, a grant on a view without the
 # relations it expands to was a grant on nothing.
 #
-# A FLOOR, NOT A CAP -- unlike every other implicit grant. `public` is capped at
-# reader so that no policy can make it writable; `platform` holds issued
+# A FLOOR, NOT A CAP -- unlike every other implicit grant. The reserved
+# workspaces are capped by their implicit grants; `platform` holds issued
 # policies (its owners, the identities that maintain it) that must keep
 # working, so this grant is consulted AFTER them and can only add READ.
 #
@@ -193,7 +192,7 @@ def _implicit(identity: str | None) -> list[tuple[Grant, str]]:
             # implicit grant whose pattern matches and does not look further, so
             # these have to precede the reader grants below or they would never
             # be reached.
-            for workspace in ("public", "samples", UNAUTHENTICATED_WORKSPACE):
+            for workspace in ("samples", UNAUTHENTICATED_WORKSPACE):
                 role = (
                     "owner"
                     if workspace == UNAUTHENTICATED_WORKSPACE
@@ -204,7 +203,6 @@ def _implicit(identity: str | None) -> list[tuple[Grant, str]]:
                     (Grant(role=role, pattern=f"{workspace}.*"), PLATFORM_MAINTENANCE_POLICY)
                 )
     if identity:
-        held.append((Grant(role="reader", pattern="public.*"), AUTHENTICATED_READ_POLICY))
         held.append((Grant(role="reader", pattern="samples.*"), AUTHENTICATED_READ_POLICY))
     held.append(
         (
@@ -326,7 +324,7 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     no `personal.<nobody>` for it to own. Implicitly it reads `demo.*` and
     nothing else (`UNAUTHENTICATED_WORKSPACE`); whatever else it reads comes
     from policies issued to `ANONYMOUS_PRINCIPAL`, which are not implicit.
-    `public` and `samples` need a signed-in identity: being readable without
+    `samples` needs a signed-in identity: being readable without
     one is the whole of what `demo` is for. The identity `ANONYMOUS_PRINCIPAL`
     is treated exactly as no identity.
 
@@ -338,19 +336,22 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     the engine's collection-level statements (CREATE COLLECTION, DROP
     COLLECTION, LOAD SAMPLE) all check the two-part name. Ordinary
     workspaces never hit this: an owner's `ws.*` does match `ws.collection`.
-    The two patterns are disjoint -- no resource matches both -- so unlike
-    the `public.*` pair below their order is not load-bearing.
+    The two patterns are disjoint -- no resource matches both -- so their
+    order is not load-bearing.
+
+    `public` holds NO implicit grant: it is an ordinary workspace, readable
+    through the policies issued to `anonymous`, maintained through the owner
+    policies issued to the platform identities.
 
     A platform identity (see `PLATFORM_IDENTITIES`) holds `writer` on
-    `public.*`, `samples.*` and `demo.*` rather than `reader`. Writer, not
+    `samples.*` and `demo.*` rather than `reader`. Writer, not
     owner: these identities load and compact what is in them, and neither
     dropping one of those datasets nor granting anyone access to one is theirs
     to do. The one exception is `UNAUTHENTICATED_WORKSPACE_OWNER` (`xb500`),
     which OWNS `demo.*`: the demo is rebuilt by `CREATE OR REPLACE` copies out
     of `public`, and replacing a table is the DROP tier.
 
-    `samples.*` is readable by ANY SIGNED-IN IDENTITY and read-only, exactly as
-    `public.*` is, so anyone with an account can query a sample or fork one
+    `samples.*` is readable by ANY SIGNED-IN IDENTITY and read-only, so anyone with an account can query a sample or fork one
     with `CREATE TABLE ... CLONE` without a policy being issued to them. A
     fork also needs CREATE on its target, which an anonymous session holds
     nowhere, so withholding `samples` from anonymous callers costs no fork.
@@ -358,8 +359,7 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     `samples` and `demo` are NOT LISTED, and that follows from being here
     rather than from a second rule somewhere: implicit grants never appear in a
     token's `policies` claim, and odata.opteryx builds its service document --
-    which is what draws Studio's catalog tree -- from that claim. `public` is in
-    the tree only because the service document unions it in by name. `samples`
+    which is what draws Studio's catalog tree -- from that claim. `samples`
     deliberately is not: five scale factors of TPC-H would be forty datasets in
     the catalog of every account on the platform, forever, to be forked once.
     Someone who wants to look before forking can still `SELECT` from it.
@@ -395,12 +395,9 @@ def can_perform_action(
     check a policy against.
 
     Implicit grants (see `implicit_grants`) CAP what they cover: a resource
-    inside `public.` or inside the caller's own `personal.` namespace is
-    answered there and does not fall through to `grants`. That is what makes
-    `public.` read-only for everyone regardless of what an issued policy might
-    otherwise say about it -- everyone except the platform identities that
-    maintain it, whose writer grant is itself one of the implicit grants and so
-    is decided in the same pass.
+    inside `samples.`, `demo.` or the caller's own `personal.` namespace is
+    answered there and does not fall through to `grants`. `public.` is not
+    covered by any: it is decided by issued policies like any other workspace.
 
     Entitlements are consulted BEFORE both the cap and the issued grants, and
     this order is the whole point of them. They say who runs the OPERATIONS of
@@ -447,10 +444,10 @@ def can_perform_action(
     # issued over one (`validate_pattern`), so falling through to `grants` here
     # could only ever reach a policy that should not exist -- one written before
     # the name was reserved, or straight into the store. This used to hold only
-    # by accident of every caller carrying a `public.*` reader grant that
-    # matched first; an anonymous session no longer does, and `public.security`
-    # (the collection itself, which `public.security.*` does not cover) would
-    # otherwise have been decided by whatever the caller's grants said.
+    # by accident of every caller carrying an implicit reader grant that
+    # matched first; an anonymous session no longer does, and a collection
+    # name no `<ws>.<coll>.*` pattern covers would otherwise have been decided
+    # by whatever the caller's grants said.
     if normalize(resource).split(".", 1)[0] in RESERVED_WORKSPACES:
         return False
 

@@ -53,7 +53,7 @@ def test_the_floor_confers_read_only():
 
 
 def test_the_floor_does_not_cap_an_issued_policy():
-    # Unlike `public.*`: the identities that maintain `platform` hold issued
+    # Unlike `samples.*`: the identities that maintain `platform` hold issued
     # policies there, and an implicit reader grant must not demote them.
     owner = [Grant(role="owner", pattern="platform.*")]
     writer = [Grant(role="writer", pattern="platform.billing.*")]
@@ -76,7 +76,7 @@ def test_the_floor_is_reported_with_its_own_label():
 def test_a_service_can_prefer_the_issued_policy_when_reporting():
     assert implicit_access("platform.billing.charges_daily", "ginny", include_floor=False) is None
     # Capping implicit grants are still reported with the floor excluded.
-    assert implicit_access("public.x.y", "ginny", include_floor=False) is not None
+    assert implicit_access("samples.x.y", "ginny", include_floor=False) is not None
 
 
 def test_workspace_roles_lists_the_floor_after_issued_grants():

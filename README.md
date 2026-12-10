@@ -289,11 +289,9 @@ that changes by pull request.
 
 ### Two namespaces with no administrator
 
-Why this exists at all. `public.*`: no policy can confer anything there
-(`validate_pattern` refuses a reserved workspace), the implicit grant caps
-everyone at `reader` before issued grants are consulted, and even the
-platform identities hold only `writer`. So `AUTOMATE` there had **no holder at
-all** -- the platform's own tasks and triggers could not be created,
+Why this exists at all. `public.*` was once capped by an implicit grant
+(no policy could confer anything there, and even the platform identities held
+only `writer`), so `AUTOMATE` there had **no holder at all** -- the platform's own tasks and triggers could not be created,
 suspended, re-pinned or dropped by anybody, and
 `information_schema.tasks`/`.triggers`, which show a row only where
 `AUTOMATE` holds, showed nothing to anyone.
@@ -350,7 +348,7 @@ pattern           level      role         actions
 public.*          workspace  entitlement  AUTOMATE
 platform.*        workspace  entitlement  AUTOMATE
 personal.alice.*  workspace  owner        ALTER, AUTOMATE, CREATE, ...
-public.*          workspace  reader       READ
+samples.*         workspace  reader       READ
 ```
 
 The engine passes the session's entitlement names to `grants()` as a third
@@ -397,7 +395,7 @@ Rules, all enforced by `validate_pattern`:
   not from access: reach them with a `*` segment (`public.security.*` covers
   `public.security._cve_risk_signals`).
 
-## Implicit grants, and the `public` exception
+## Implicit grants (and why `public` has none)
 
 Some access is held without a policy having been issued for it, declared once in
 `checks.implicit_grants`:
@@ -406,17 +404,16 @@ Some access is held without a policy having been issued for it, declared once in
 |---|---|---|
 | Any identity | `owner` on `personal.<identity>` | Your own collection itself -- `personal.<identity>.*` does not fnmatch the bare two-part name, and `CREATE COLLECTION` / `DROP COLLECTION` / `LOAD SAMPLE` all check it |
 | Any identity | `owner` on `personal.<identity>.*` | Your own namespace |
-| Any identity | `reader` on `public.*` | Curated open data, readable by every signed-in account |
 | Any identity | `reader` on `samples.*` | Bundles to fork with `CREATE TABLE ... CLONE`; not listed |
 | Everyone, signed in or not | `reader` on `demo.*` | The ONE workspace readable without a token: what the demo site, the docs' "try it" panels and the notebooks read anonymously; not listed |
-| `PLATFORM_IDENTITIES` | `writer` on `public.*`, `samples.*`, `demo.*` | Something has to load and compact them |
+| `PLATFORM_IDENTITIES` | `writer` on `samples.*`, `demo.*` | Something has to load and compact them |
 | `xb500` only | `owner` on `demo.*` (in place of `writer`) | The demo is rebuilt by `CREATE OR REPLACE TABLE` copies out of `public`, and replacing a table is the DROP tier |
 | Any signed-in identity | `reader` on `platform.*` -- a FLOOR, see below | Billing, usage and audit relations; every row filtered to the caller's own billing account (`visibility.visibility_filters`) |
 
 Each is reported under a policy label, so a service saying WHY a caller may
 read something never works it out from the workspace name: `implicit_access`
 returns the deciding grant and its label (`always-allow-personal`,
-`always-allow-read-any-authenticated-user`,
+`always-allow-read-any-authenticated-user` (`samples`),
 `always-allow-read-global-unauthenticated`,
 `always-allow-platform-maintenance`, `always-allow-read-platform-own-billing-account`).
 `implicitly_readable_workspaces` is where
@@ -443,27 +440,27 @@ Exempt: the `data_admin` entitlement, and the identities `opteryx_runner`
 Every relation in `platform.*` must therefore carry a `billing_account` column.
 
 The other implicit grants are checked **before** issued grants and **cap** what they cover: a
-resource in `public.` or in your own `personal.` is answered there and never
-falls through, which is what makes `public.` read-only however broad a policy
+resource in `samples.`, `demo.` or your own `personal.` is answered there and never
+falls through, which is what makes `samples.` read-only however broad a policy
 someone holds over it. A resource in ANY reserved workspace that no implicit
 grant covers is refused outright rather than handed to issued grants -- no
 policy could have been issued there, so none is honoured.
 
-`public` is where curated open data lives -- GDELT, vulnerability feeds -- and
-something has to write it and keep it compacted. Because `public` is a reserved
-workspace, `validate_pattern` refuses to store a policy over it, so that access
-cannot be issued as an ordinary grant to the identities that do the work. It is
-declared instead as a third implicit grant, held by a short closed list of
-platform identities (`federator`, `xb500`), ordered ahead of the reader grant it
-would otherwise be capped by.
+`public` holds NO implicit grant. It is where curated open data lives -- GDELT,
+vulnerability feeds -- and it is an ordinary workspace: what anyone may read
+there is an issued `anonymous` reader policy (which every signed-in token
+carries), and the identities that load and compact it (`federator`, `xb500`)
+hold an issued `owner` policy on `public.*`. Platform identities cannot be
+granted through SQL (`GRANT`/`REVOKE` refuse them), so those rows are
+provisioned by the platform directly in the policy store. Until they exist,
+those identities hold nothing in `public`.
 
-Three things worth being explicit about, since this is a carve-out:
+Three things worth being explicit about:
 
-- **Writer, not owner.** These identities load and compact `public`; dropping a
-  public dataset or granting anyone access to one is not theirs to do.
-- **It is visible.** `SHOW GRANTS` reports implicit grants first, in evaluation
-  order, so a platform identity's write access over `public` is legible in the
-  same place a policy row would have been.
+- **Owner.** The platform identities may `ANALYZE`, `OPTIMIZE`, drop and alter
+  what is in `public`, as any owner of an ordinary workspace may.
+- **It is visible.** The policy rows are reported by `SHOW GRANTS` like any
+  other policy.
 - **It rests on identity issuance.** Nothing here can verify that a session
   claiming to be `federator` is the platform -- an identity arrives already
   authenticated. These names must be unregisterable wherever accounts are
@@ -670,11 +667,10 @@ assuming any of this is a no-op. Two grant *more* than the originals did
 - **Patterns must be usable and workspace-scoped.** The originals accept any
   string, including a bare `*`, partial globs (`pub*`), and malformed input
   (`a....*.bob11`). See "Patterns and principals" above for the rules.
-- **Platform identities may write `public`. This is the second deviation that
-  grants more than the originals.** `federator` and `xb500` hold `writer` on
-  `public.*` as an implicit grant -- see "Implicit grants, and the `public`
-  exception" above for why it cannot be an ordinary policy, and what it rests
-  on. In the originals nothing could write `public` at all, which is why the
+- **Platform identities own `public` through issued policy. This is the second
+  deviation that grants more than the originals.** `federator` and `xb500` hold
+  an issued `owner` policy on `public.*` -- see "Implicit grants (and why
+  `public` has none)" above for how it is provisioned, and what it rests on. In the originals nothing could write `public` at all, which is why the
   jobs that maintain it bypassed permission checks entirely rather than
   clearing them.
 

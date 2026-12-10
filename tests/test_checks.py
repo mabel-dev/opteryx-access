@@ -84,13 +84,16 @@ def test_engine_private_personal_collection_is_still_refused():
     assert not can_perform_action([], "personal.$system", "READ", identity="$system")
 
 
-def test_implicit_public_is_read_only_regardless_of_issued_policy():
-    # public.* is capped read-only by the implicit grant even if an issued
-    # policy claims otherwise -- implicit grants short-circuit and never fall
-    # through to `grants`.
-    grants = [Grant(role="owner", pattern="public.*")]
-    assert can_perform_action(grants, "public.security", "READ", identity="alice")
-    assert not can_perform_action(grants, "public.security", "DELETE", identity="alice")
+def test_public_is_decided_by_issued_policies_alone():
+    # `public` is an ordinary workspace: no implicit grant covers it, so the
+    # issued policy decides, in both directions.
+    assert not can_perform_action([], "public.security", "READ", identity="alice")
+    owner = [Grant(role="owner", pattern="public.*")]
+    assert can_perform_action(owner, "public.security", "DELETE", identity="alice")
+    assert can_perform_action(owner, "public.security", "ALTER", identity="alice")
+    reader = [Grant(role="reader", pattern="public.*")]
+    assert can_perform_action(reader, "public.security", "READ", identity="alice")
+    assert not can_perform_action(reader, "public.security", "WRITE", identity="alice")
 
 
 def test_reserved_workspaces_never_fall_through_to_issued_grants():
@@ -116,49 +119,33 @@ def test_reserved_workspaces_never_fall_through_to_issued_grants():
     )
 
 
-def test_platform_identities_may_write_public():
-    # The platform's own automation loads and compacts what is in `public`;
-    # `public` is reserved, so this access cannot be issued as a policy and is
-    # declared as an implicit grant instead.
+def test_platform_identities_hold_nothing_implicit_on_public():
+    # What they do in `public` is ISSUED policy (owner on `public.*`), provisioned
+    # rather than granted through SQL. Without that policy they hold nothing there.
     for identity in PLATFORM_IDENTITIES:
-        assert can_perform_action([], "public.security.cves", "READ", identity=identity)
-        assert can_perform_action([], "public.security.cves", "WRITE", identity=identity)
-        assert can_perform_action([], "public.gdelt.events", "CREATE", identity=identity)
+        assert not any(g.pattern == "public.*" for g in implicit_grants(identity))
+        assert not can_perform_action([], "public.security.cves", "READ", identity=identity)
+        assert not can_perform_action([], "public.security.cves", "WRITE", identity=identity)
 
 
-def test_platform_identities_do_not_own_public():
-    # Writer, not owner: loading and compacting is theirs, dropping a public
-    # dataset or granting anyone access to one is not.
-    assert not can_perform_action([], "public.security.cves", "DROP", identity="federator")
-    assert not can_perform_action([], "public.security.cves", "GRANT", identity="federator")
-    assert not can_perform_action([], "public.security.cves", "ALTER", identity="federator")
-
-
-def test_platform_write_precedes_the_public_reader_cap():
-    # `can_perform_action` answers from the first matching implicit grant, so
-    # the writer grant is worthless unless it is ordered ahead of the reader
-    # one covering the same pattern.
-    grants = implicit_grants("federator")
-    public = [g.role for g in grants if g.pattern == "public.*"]
-    assert public == ["writer", "reader"]
+def test_platform_identities_act_on_public_through_an_issued_owner_policy():
+    owner = [Grant(role="owner", pattern="public.*")]
+    for identity in PLATFORM_IDENTITIES:
+        for action in ("READ", "WRITE", "CREATE", "DROP", "ALTER"):
+            assert can_perform_action(owner, "public.security.cves", action, identity=identity)
 
 
 def test_platform_identity_match_is_case_insensitive():
     # Identities are casefolded everywhere else; a token minted with `XB500`
-    # must not silently drop to reader.
-    assert can_perform_action([], "public.gdelt.events", "WRITE", identity="XB500")
+    # must still be recognised as the platform identity on the reserved workspaces.
+    assert can_perform_action([], "samples.tpch_sf1.lineitem", "WRITE", identity="XB500")
 
 
-def test_platform_identities_get_no_wider_than_public():
-    # The exception is scoped to the workspace it exists for. Everywhere else a
-    # platform identity holds exactly what it was granted, like anyone else.
+def test_platform_identities_get_no_wider_than_the_reserved_workspaces():
+    # The implicit exception is scoped to the workspaces it exists for.
+    # Everywhere else a platform identity holds exactly what it was granted.
     assert not can_perform_action([], "analytics.sales.q1", "WRITE", identity="federator")
-
-
-def test_ordinary_identity_still_capped_read_only_on_public():
-    assert not can_perform_action(
-        [Grant(role="owner", pattern="public.*")], "public.security", "WRITE", identity="alice"
-    )
+    assert not can_perform_action([], "public.security.cves", "WRITE", identity="federator")
 
 
 def test_anonymous_has_no_personal_namespace():

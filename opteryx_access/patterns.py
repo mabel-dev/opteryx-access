@@ -45,8 +45,7 @@ _GLOB_CHARACTERS = "*?["
 #
 # "public" is NOT reserved: it is an ordinary workspace whose access comes from
 # issued policies (`anonymous` reader on `public.*`, an owner policy for the
-# identity that maintains it). Its implicit grants in `checks._implicit` are
-# transitional and go once those policies are issued.
+# identities that maintain it). It holds no implicit grant in `checks._implicit`.
 RESERVED_WORKSPACES: tuple[str, ...] = ("personal", "samples", "demo")
 
 # Synthetic per-workspace collection generated on the fly for whoever already

@@ -210,7 +210,7 @@ class PermissionsCapability:
         Refused for the platform identities (`PLATFORM_IDENTITIES`) and nobody
         else. This is a COSTING rule, not an access one, which is why it is not
         answerable from grants: those identities can read a great deal - they
-        hold writer on `public.*` and maintain what is in it - but they are
+        hold owner on `public.*` and maintain what is in it - but they are
         identities rather than accounts. Nothing bills them, because nothing
         sells them. A materialized view refreshes as its owner, on a schedule,
         forever, so a view a user could point at one would be standing compute
@@ -231,7 +231,7 @@ class PermissionsCapability:
 
         Implicit grants come first because `can_perform_action` answers from
         them first and stops: read top-down, the table is the order the engine
-        actually decides in, so a caller can see why `public.*` is read-only
+        actually decides in, so a caller can see why `samples.*` is read-only
         even where a broader policy appears below it.
 
         Entitlements come first, ahead even of the implicit grants, for the
@@ -314,7 +314,7 @@ class PermissionsCapability:
         """Platform identities are not grantable through the SQL surface.
 
         Their access is the platform's own arrangement, held two ways that an
-        ordinary GRANT is not: hardcoded in `implicit_grants` for `public.*`,
+        ordinary GRANT is not: provisioned as policies in the store rather than issued by GRANT,
         and - for a workspace's compaction - through
         `ALTER WORKSPACE ... SET maintenance`, which writes the policy itself.
 
@@ -333,7 +333,7 @@ class PermissionsCapability:
                 f"{principal} is a platform identity and cannot be {doing} directly. "
                 "Its access is the platform's own: compaction of a workspace is turned "
                 "on and off with `ALTER WORKSPACE <workspace> SET maintenance TO ON|OFF`, "
-                "and its read access to `public` is intrinsic and not a policy."
+                "and its access to `public` is provisioned by the platform, not granted."
             )
 
     def apply_grant(self, execution_context, pattern: str, role: str, principal: str) -> str:

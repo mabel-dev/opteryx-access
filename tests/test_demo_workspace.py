@@ -59,9 +59,9 @@ def test_an_anonymous_session_reads_neither_public_nor_samples(resource):
 
 
 @pytest.mark.parametrize(
-    "resource", ["public.astronomy.planets", "samples.tpch_sf1.lineitem", DEMO]
+    "resource", ["samples.tpch_sf1.lineitem", DEMO]
 )
-def test_any_signed_in_identity_reads_public_samples_and_demo(resource):
+def test_any_signed_in_identity_reads_samples_and_demo(resource):
     assert _can(resource, "READ", "alice")
 
 
@@ -76,10 +76,10 @@ def test_any_signed_in_identity_reads_public_samples_and_demo(resource):
 )
 def test_the_collections_anonymous_sessions_used_to_read_are_closed(resource):
     # odata let these two `public` collections through anonymously before
-    # `demo` existed, and 0.2.16-0.2.17 kept them open while the consumers
-    # moved. Every one reads `demo` now; signing in is what reads `public`.
+    # `demo` existed. Every one reads `demo` now; `public` is an ordinary
+    # workspace, readable only through an issued policy -- none is implicit.
     assert not _can(resource, "READ", None)
-    assert _can(resource, "READ", "alice")
+    assert not _can(resource, "READ", "alice")
 
 
 # --------------------------------------------------------------------------
@@ -158,10 +158,9 @@ def test_the_demo_grant_is_implicit_not_issued():
     [
         (DEMO, None, "reader", GLOBAL_UNAUTHENTICATED_READ_POLICY),
         (DEMO, "alice", "reader", GLOBAL_UNAUTHENTICATED_READ_POLICY),
-        ("public.astronomy.planets", "alice", "reader", AUTHENTICATED_READ_POLICY),
         ("samples.tpch_sf1.lineitem", "alice", "reader", AUTHENTICATED_READ_POLICY),
         ("personal.alice.notes", "alice", "owner", PERSONAL_POLICY),
-        ("public.astronomy.planets", "xb500", "writer", PLATFORM_MAINTENANCE_POLICY),
+        ("samples.tpch_sf1.lineitem", "xb500", "writer", PLATFORM_MAINTENANCE_POLICY),
         (DEMO, "xb500", "owner", PLATFORM_MAINTENANCE_POLICY),
         (DEMO, "federator", "writer", PLATFORM_MAINTENANCE_POLICY),
     ],
@@ -176,6 +175,8 @@ def test_implicit_access_reports_the_rule_that_applied(resource, identity, role,
     [
         ("analytics.sales.q1", "alice"),
         ("public.astronomy.planets", None),
+        ("public.astronomy.planets", "alice"),
+        ("public.astronomy.planets", "xb500"),
         ("public.security.cisa_kev", None),
         ("personal.bob.notes", "alice"),
         ("demo.$private.thing", "alice"),
@@ -203,7 +204,6 @@ def test_implicitly_readable_workspaces():
     assert implicitly_readable_workspaces(None) == {"demo"}
     assert implicitly_readable_workspaces("alice") == {
         "personal",
-        "public",
         "samples",
         "demo",
         "platform",
@@ -216,8 +216,9 @@ def test_workspace_roles_puts_implicit_first_then_issued():
         Grant(role="owner", pattern="analytics.x.y"),
     ]
     assert workspace_roles("analytics", "alice", issued) == ["writer", "owner"]
-    assert workspace_roles("public", "alice", issued) == ["reader"]
-    assert workspace_roles("public", "xb500") == ["writer", "reader"]
+    assert workspace_roles("public", "alice", issued) == []
+    assert workspace_roles("public", "xb500") == []
+    assert workspace_roles("samples", "xb500") == ["writer", "reader"]
     assert workspace_roles("demo", None) == ["reader"]
     assert workspace_roles("samples", None) == []
     assert workspace_roles("personal", "alice") == ["owner", "owner"]

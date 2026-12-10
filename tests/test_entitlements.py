@@ -35,17 +35,18 @@ ACME_OPS = resolve_entitlements(["automation_admin::acme"])
 
 
 def test_automate_on_public_is_unreachable_without_an_entitlement():
-    # The premise. No policy may be issued over a reserved workspace, the
-    # implicit grant caps everyone at reader, and even a platform identity
-    # holds only writer -- so `AUTOMATE` in `public.*` had no holder at all.
+    # With no issued policy nobody holds AUTOMATE in `public.*`, a platform
+    # identity included: `public` is an ordinary workspace with no implicit
+    # grant. (An issued owner policy now reaches it; the entitlement is the
+    # route for an operator who holds no policy there.)
     assert not can_perform_action([], "public.ops.nightly", "AUTOMATE", identity="alice")
-    assert not can_perform_action(
+    assert not can_perform_action([], "public.ops.nightly", "AUTOMATE", identity="federator")
+    assert can_perform_action(
         [Grant(role="owner", pattern="public.*")],
         "public.ops.nightly",
         "AUTOMATE",
         identity="alice",
     )
-    assert not can_perform_action([], "public.ops.nightly", "AUTOMATE", identity="federator")
 
 
 def test_the_platform_namespaces_are_two_ordinary_uses_of_the_scope():
@@ -72,10 +73,17 @@ def test_it_confers_operations_and_not_data():
         assert not can_perform_action(
             [], "acme.pipelines.nightly", action, identity="ops", entitlements=ACME_OPS
         )
-    # `public` stays readable, but from the implicit grant everyone has, not
-    # from the entitlement.
-    assert can_perform_action(
+    # `public` is NOT readable through the entitlement either: reading comes
+    # from an issued policy, never from the operations axis.
+    assert not can_perform_action(
         [], "public.ops.nightly", "READ", identity="alice", entitlements=PLATFORM_OPS
+    )
+    assert can_perform_action(
+        [Grant(role="reader", pattern="public.*")],
+        "public.ops.nightly",
+        "READ",
+        identity="alice",
+        entitlements=PLATFORM_OPS,
     )
 
 

@@ -74,8 +74,8 @@ def test_no_policies_confers_nothing_beyond_the_implicit_grants():
     context = FakeExecutionContext(user="alice")
     cap = capability()
     assert not cap.can_perform_action(context, "analytics.sales.q1", "READ")
-    # ...but the implicit ones still apply.
-    assert cap.can_perform_action(context, "public.security", "READ")
+    # ...but the implicit ones still apply -- and `public` is not one of them.
+    assert not cap.can_perform_action(context, "public.security", "READ")
     assert cap.can_perform_action(context, "personal.alice.notes", "DROP")
 
 
@@ -86,13 +86,21 @@ def test_personal_namespace_is_the_session_identity_not_another():
     assert not cap.can_perform_action(context, "personal.bob.notes", "READ")
 
 
-def test_public_stays_read_only_even_under_an_owner_policy():
-    context = FakeExecutionContext(
+def test_public_is_decided_by_issued_policies_like_any_workspace():
+    cap = capability()
+    owner = FakeExecutionContext(
         user="alice", access_policies=[{"pattern": "public.*", "role": "owner"}]
     )
-    cap = capability()
-    assert cap.can_perform_action(context, "public.security", "READ")
-    assert not cap.can_perform_action(context, "public.security", "DELETE")
+    reader = FakeExecutionContext(
+        user="alice", access_policies=[{"pattern": "public.*", "role": "reader"}]
+    )
+    assert cap.can_perform_action(owner, "public.security", "DELETE")
+    assert cap.can_perform_action(owner, "public.security", "ALTER")
+    assert cap.can_perform_action(reader, "public.security", "READ")
+    assert not cap.can_perform_action(reader, "public.security", "WRITE")
+    assert not cap.can_perform_action(
+        FakeExecutionContext(user="alice"), "public.security", "READ"
+    )
 
 
 def test_an_anonymous_session_holds_only_demo_read():
@@ -189,9 +197,10 @@ def test_one_principals_authority_does_not_answer_for_another():
 
 def test_a_principal_keeps_their_implicit_grants():
     """Judged by the same rules that would judge them running the query, so
-    `public.*` and their own `personal.` namespace come with them."""
+    their own `personal.` namespace comes with them. `public` does not: it is
+    decided by issued policies."""
     cap = capability(FakePolicyStore())
-    assert cap.can_principal_perform_action("ginny", "public.gdelt.events", "READ")
+    assert not cap.can_principal_perform_action("ginny", "public.gdelt.events", "READ")
     assert cap.can_principal_perform_action("ginny", "personal.ginny.scratch", "DROP")
     assert not cap.can_principal_perform_action("ginny", "personal.alice.scratch", "READ")
 
@@ -241,7 +250,6 @@ def test_grants_lists_implicit_first_then_issued():
     assert [(r["pattern"], r["role"]) for r in rows] == [
         ("personal.alice", "owner"),
         ("personal.alice.*", "owner"),
-        ("public.*", "reader"),
         ("samples.*", "reader"),
         ("demo.*", "reader"),
         ("analytics.*", "writer"),
@@ -288,7 +296,7 @@ def test_grants_rows_carry_the_object_level():
     )
     levels = {r["pattern"]: r["level"] for r in rows}
     assert levels["personal.alice.*"] == "collection"  # escaped identity is one segment
-    assert levels["public.*"] == "workspace"
+    assert levels["samples.*"] == "workspace"
     assert levels["analytics.*"] == "workspace"
     assert levels["analytics.sales.*"] == "collection"
     assert levels["analytics.sales.q1"] == "dataset"
@@ -316,7 +324,6 @@ def test_reported_grants_agree_with_what_is_enforced():
         # enforced as two patterns: the collection itself, and what is in it.
         "personal.olive": "personal.olive",
         "personal.olive.*": "personal.olive.tbl",
-        "public.*": "public.coll.tbl",
         "samples.*": "samples.tpch_sf1.lineitem",
         "demo.*": "demo.security.cisa_kev",
         "ws.*": "ws.coll.tbl",
@@ -335,7 +342,6 @@ def test_grants_skips_malformed_policies():
     assert [r["pattern"] for r in rows] == [
         "personal.alice",
         "personal.alice.*",
-        "public.*",
         "samples.*",
         "demo.*",
         "ws.*",
@@ -480,12 +486,16 @@ def test_ownership_is_refused_without_a_policy_store():
     assert not capability(FakePolicyStore()).can_principal_own_materialized_view("federator")
 
 
-def test_a_platform_identity_can_still_read_what_it_maintains():
+def test_a_platform_identity_can_still_act_on_what_it_maintains():
     """The refusal is narrow. Refusing to pin a view on `federator` must not
-    quietly become a claim that it cannot act at all."""
+    quietly become a claim that it cannot act at all -- through the owner
+    policy the platform provisions for it on `public.*`."""
     cap = capability()
-    context = FakeExecutionContext(user="federator")
+    context = FakeExecutionContext(
+        user="federator", access_policies=[{"pattern": "public.*", "role": "owner"}]
+    )
     assert cap.can_perform_action(context, "public.gdelt.events", "WRITE")
+    assert not cap.can_perform_action(FakeExecutionContext(user="federator"), "public.gdelt.events", "WRITE")
 
 
 # --- entitlements ---------------------------------------------------------
@@ -570,7 +580,6 @@ def test_show_grants_reports_entitlements_first():
     assert [row["role"] for row in rows[2:]] == [
         "owner",
         "owner",
-        "reader",
         "reader",
         "reader",
         "reader",
