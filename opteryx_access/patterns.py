@@ -40,8 +40,9 @@ _GLOB_CHARACTERS = "*?["
 # Workspaces that are never grantable through a policy -- access to them is
 # decided by `implicit_grants` instead of the access-policy documents this
 # package manages: owner-only for "personal", a reader grant for every
-# signed-in identity on "samples", and a reader grant for everyone, signed in
-# or not, on "demo".
+# signed-in identity on "samples", and nothing at all for "demo" -- the
+# anonymous workspace until December 2026, kept reserved so the name cannot be
+# claimed.
 #
 # "public" is NOT reserved: it is an ordinary workspace whose access comes from
 # issued policies (`anonymous` reader on `public.*`, an owner policy for the

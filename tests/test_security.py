@@ -201,7 +201,7 @@ def test_principal_is_matched_exactly_not_by_pattern():
 
 
 # ---------------------------------------------------------------------------
-# Implicit grants: samples/demo/personal must cap at their declared role no matter
+# Implicit grants: samples/personal must cap at their declared role no matter
 # what an issued policy claims, in both directions (a stronger AND a weaker
 # issued policy must not change the outcome).
 # ---------------------------------------------------------------------------

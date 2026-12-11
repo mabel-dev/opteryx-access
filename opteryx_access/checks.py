@@ -49,7 +49,7 @@ from opteryx_access.patterns import resource_matches
 # so what they hold there is ISSUED policy (owner on `public.*`), not anything
 # declared here; `GRANT`/`REVOKE` refuse them (`_refuse_platform_identity`), so
 # those rows are provisioned, never granted through SQL. What IS declared here
-# is their implicit access to the reserved workspaces (`samples`, `demo`), where
+# is their implicit access to the reserved workspace `samples`, where
 # no policy can be issued.
 #
 # This is deliberately a short, closed list of platform identities, not a role
@@ -96,13 +96,6 @@ def maintenance_identity() -> str:
     )
 
 
-# The one workspace an anonymous session reads IMPLICITLY. It holds what the
-# public demo site, the docs' "try it" panels and the notebooks read without a
-# token, so that nothing a newcomer sees in `public` has to double as the open
-# internet's surface. Anything else an anonymous session reads, it reads
-# through a policy issued to `ANONYMOUS_PRINCIPAL`.
-UNAUTHENTICATED_WORKSPACE = "demo"
-
 # The principal a policy names to make data readable by anyone with an internet
 # connection -- `opteryx.benchmarks.*`, say, read by public notebooks with no
 # token. An ordinary issued policy, so it is granted, listed and revoked by the
@@ -127,22 +120,13 @@ def is_anonymous(identity: str | None) -> bool:
     return not identity or normalize(identity) == ANONYMOUS_PRINCIPAL
 
 
-# The one identity that OWNS `demo` rather than merely writing it. The demo's
-# data arrives as `CREATE OR REPLACE TABLE demo.... AS SELECT ...` copies run by
-# tasks in `public`, and replacing an existing table is the DROP tier -- owner.
-# Owner, not writer, for this identity alone: `xb500` runs the house automation
-# (the same identity opteryx-catalog lets own triggers in house workspaces),
-# while `federator`'s credential is shipped to every service that commits, which
-# makes it the wrong thing to hand drop rights over anything standing. Owner here
-# confers no policy administration in practice: `validate_pattern` refuses to
-# issue any policy over a reserved workspace.
-UNAUTHENTICATED_WORKSPACE_OWNER = "xb500"
-
 # The name each implicit grant is reported under wherever a service has to say
 # WHY a caller may read something (odata's `policy` field, for one). Declared
 # here, beside the grants they label, so a service never has to work out for
 # itself which hardcoded rule applied -- that working-out is an access decision.
 PERSONAL_POLICY = "always-allow-personal"
+# The label a service gives a read that reaches a caller through a policy issued
+# to `ANONYMOUS_PRINCIPAL` (no implicit grant carries it).
 GLOBAL_UNAUTHENTICATED_READ_POLICY = "always-allow-read-global-unauthenticated"
 AUTHENTICATED_READ_POLICY = "always-allow-read-any-authenticated-user"
 PLATFORM_READ_POLICY = "always-allow-read-platform-own-billing-account"
@@ -192,24 +176,11 @@ def _implicit(identity: str | None) -> list[tuple[Grant, str]]:
             # implicit grant whose pattern matches and does not look further, so
             # these have to precede the reader grants below or they would never
             # be reached.
-            for workspace in ("samples", UNAUTHENTICATED_WORKSPACE):
-                role = (
-                    "owner"
-                    if workspace == UNAUTHENTICATED_WORKSPACE
-                    and normalized == UNAUTHENTICATED_WORKSPACE_OWNER
-                    else "writer"
-                )
-                held.append(
-                    (Grant(role=role, pattern=f"{workspace}.*"), PLATFORM_MAINTENANCE_POLICY)
-                )
+            held.append(
+                (Grant(role="writer", pattern="samples.*"), PLATFORM_MAINTENANCE_POLICY)
+            )
     if identity:
         held.append((Grant(role="reader", pattern="samples.*"), AUTHENTICATED_READ_POLICY))
-    held.append(
-        (
-            Grant(role="reader", pattern=f"{UNAUTHENTICATED_WORKSPACE}.*"),
-            GLOBAL_UNAUTHENTICATED_READ_POLICY,
-        )
-    )
     return held
 
 
@@ -286,7 +257,7 @@ def workspace_roles(
     a policy issued to `ANONYMOUS_PRINCIPAL` publishes the data it names, not
     the workspace around it, so it must not open that workspace's
     `information_schema` -- the names of everything else in it -- to the open
-    internet. Its implicit `demo` reader role is unaffected.
+    internet.
     """
     target = normalize(workspace)
     roles = [
@@ -321,12 +292,10 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     namespace the caller owns.
 
     An anonymous session (no identity) holds no personal namespace: there is
-    no `personal.<nobody>` for it to own. Implicitly it reads `demo.*` and
-    nothing else (`UNAUTHENTICATED_WORKSPACE`); whatever else it reads comes
-    from policies issued to `ANONYMOUS_PRINCIPAL`, which are not implicit.
-    `samples` needs a signed-in identity: being readable without
-    one is the whole of what `demo` is for. The identity `ANONYMOUS_PRINCIPAL`
-    is treated exactly as no identity.
+    no `personal.<nobody>` for it to own. It holds NO implicit grant: whatever
+    it reads comes from policies issued to `ANONYMOUS_PRINCIPAL`, which are not
+    implicit. `samples` needs a signed-in identity. The identity
+    `ANONYMOUS_PRINCIPAL` is treated exactly as no identity.
 
     The personal namespace takes TWO patterns, because `fnmatch` does not
     treat `personal.alice.*` as covering `personal.alice` -- the trailing
@@ -344,19 +313,21 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     policies issued to the platform identities.
 
     A platform identity (see `PLATFORM_IDENTITIES`) holds `writer` on
-    `samples.*` and `demo.*` rather than `reader`. Writer, not
-    owner: these identities load and compact what is in them, and neither
-    dropping one of those datasets nor granting anyone access to one is theirs
-    to do. The one exception is `UNAUTHENTICATED_WORKSPACE_OWNER` (`xb500`),
-    which OWNS `demo.*`: the demo is rebuilt by `CREATE OR REPLACE` copies out
-    of `public`, and replacing a table is the DROP tier.
+    `samples.*` rather than `reader`. Writer, not owner: these identities load
+    and compact what is in it, and neither dropping one of those datasets nor
+    granting anyone access to one is theirs to do.
+
+    `demo` is reserved and holds NO implicit grant: it was the anonymous
+    workspace until December 2026, and the name stays reserved so no one can
+    claim it (old `/demo/...` links). Being reserved with nothing implicit,
+    nothing in it is reachable by anyone.
 
     `samples.*` is readable by ANY SIGNED-IN IDENTITY and read-only, so anyone with an account can query a sample or fork one
     with `CREATE TABLE ... CLONE` without a policy being issued to them. A
     fork also needs CREATE on its target, which an anonymous session holds
     nowhere, so withholding `samples` from anonymous callers costs no fork.
 
-    `samples` and `demo` are NOT LISTED, and that follows from being here
+    `samples` is NOT LISTED, and that follows from being here
     rather than from a second rule somewhere: implicit grants never appear in a
     token's `policies` claim, and odata.opteryx builds its service document --
     which is what draws Studio's catalog tree -- from that claim. `samples`
@@ -395,7 +366,7 @@ def can_perform_action(
     check a policy against.
 
     Implicit grants (see `implicit_grants`) CAP what they cover: a resource
-    inside `samples.`, `demo.` or the caller's own `personal.` namespace is
+    inside `samples.` or the caller's own `personal.` namespace is
     answered there and does not fall through to `grants`. `public.` is not
     covered by any: it is decided by issued policies like any other workspace.
 

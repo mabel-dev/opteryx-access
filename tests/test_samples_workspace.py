@@ -41,8 +41,8 @@ def test_any_identity_can_read_a_sample():
 
 
 def test_an_anonymous_session_cannot_read_a_sample():
-    # Readable by any SIGNED-IN identity, not by everyone: `demo` is the one
-    # workspace open without a token. Nothing is lost by it -- a fork needs
+    # Readable by any SIGNED-IN identity, not by everyone: only what is issued
+    # to `anonymous` is open without a token. Nothing is lost by it -- a fork needs
     # CREATE on its target, and an anonymous session holds that nowhere.
     assert not can_perform_action(_grants(None), SAMPLE, "READ", identity=None)
 

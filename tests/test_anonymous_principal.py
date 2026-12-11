@@ -1,7 +1,8 @@
 """`anonymous` is a principal a policy can name, and it only ever reads.
 
-`demo` is readable without signing in through an implicit grant (see
-`test_demo_workspace`). Everything else the open internet reads -- the
+Nothing is readable without signing in through an implicit grant (`demo`,
+which was, is now a reserved name that reaches nothing; see
+`test_demo_workspace`). Everything the open internet reads -- `public`, the
 wrenchy-bench results in `opteryx.benchmarks` and the native code-coverage
 trend in `opteryx.coverage`, read by public notebooks with no token -- is
 published by issuing an ordinary `reader` policy to `ANONYMOUS_PRINCIPAL`.
@@ -84,9 +85,10 @@ def test_anonymous_reads_nothing_else_in_opteryx_or_beyond(identity, resource):
 
 
 @pytest.mark.parametrize("identity", ANONYMOUS_CALLERS)
-def test_without_the_published_policies_anonymous_reads_only_demo(identity):
+def test_without_the_published_policies_anonymous_reads_nothing(identity):
     assert not _can("opteryx.benchmarks.telemetry", "READ", identity, grants=())
-    assert _can("demo.security.cisa_kev", "READ", identity, grants=())
+    assert not _can("public.security.cisa_kev", "READ", identity, grants=())
+    assert not _can("demo.security.cisa_kev", "READ", identity, grants=())
 
 
 # --------------------------------------------------------------------------
@@ -129,7 +131,7 @@ def test_the_name_anonymous_holds_no_personal_namespace():
 def test_publishing_a_collection_does_not_open_the_workspace_information_schema():
     assert workspace_roles("opteryx", None, PUBLISHED) == []
     assert workspace_roles("opteryx", "anonymous", PUBLISHED) == []
-    assert workspace_roles("demo", None, PUBLISHED) == ["reader"]
+    assert workspace_roles("demo", None, PUBLISHED) == []
 
 
 # --------------------------------------------------------------------------

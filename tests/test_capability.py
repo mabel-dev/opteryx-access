@@ -103,10 +103,10 @@ def test_public_is_decided_by_issued_policies_like_any_workspace():
     )
 
 
-def test_an_anonymous_session_holds_only_demo_read():
+def test_an_anonymous_session_holds_nothing_implicitly():
     context = FakeExecutionContext(user=None)
     cap = capability()
-    assert cap.can_perform_action(context, "demo.security.cisa_kev", "READ")
+    assert not cap.can_perform_action(context, "demo.security.cisa_kev", "READ")
     assert not cap.can_perform_action(context, "demo.security.cisa_kev", "WRITE")
     assert not cap.can_perform_action(context, "public.astronomy.planets", "READ")
     assert not cap.can_perform_action(context, "samples.tpch_sf1.lineitem", "READ")
@@ -251,7 +251,6 @@ def test_grants_lists_implicit_first_then_issued():
         ("personal.alice", "owner"),
         ("personal.alice.*", "owner"),
         ("samples.*", "reader"),
-        ("demo.*", "reader"),
         ("analytics.*", "writer"),
         # The platform floor is evaluated after issued grants, so it lists last.
         ("platform.*", "reader"),
@@ -260,10 +259,10 @@ def test_grants_lists_implicit_first_then_issued():
 
 def test_grants_for_an_anonymous_session_has_no_personal_namespace():
     rows = capability().grants("", [])
-    # `demo` and nothing else: an anonymous session owns no personal namespace,
-    # holds no issued policy, and reads neither `public` nor `samples` -- those
-    # need a signed-in identity.
-    assert [(r["pattern"], r["role"]) for r in rows] == [("demo.*", "reader")]
+    # Nothing: an anonymous session owns no personal namespace, holds no issued
+    # policy here, and reads `samples` only once signed in. What it reads of
+    # `public` comes from the policies issued to `anonymous`.
+    assert rows == []
 
 
 def test_grants_actions_are_derived_from_the_enforced_table():
@@ -325,7 +324,6 @@ def test_reported_grants_agree_with_what_is_enforced():
         "personal.olive": "personal.olive",
         "personal.olive.*": "personal.olive.tbl",
         "samples.*": "samples.tpch_sf1.lineitem",
-        "demo.*": "demo.security.cisa_kev",
         "ws.*": "ws.coll.tbl",
         "platform.*": "platform.billing.charges_daily",
     }
@@ -343,7 +341,6 @@ def test_grants_skips_malformed_policies():
         "personal.alice",
         "personal.alice.*",
         "samples.*",
-        "demo.*",
         "ws.*",
         "platform.*",
     ]
@@ -580,7 +577,6 @@ def test_show_grants_reports_entitlements_first():
     assert [row["role"] for row in rows[2:]] == [
         "owner",
         "owner",
-        "reader",
         "reader",
         "reader",
     ]

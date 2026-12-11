@@ -386,6 +386,9 @@ Rules, all enforced by `validate_pattern`:
   test rather than a match against every reserved name, with no evasion to
   reason about.
 - `personal`, `samples`, `demo` and `information_schema` remain non-grantable.
+  `demo` holds no implicit grant either (removed in 0.2.25): it was the
+  anonymous workspace until December 2026, and the name stays reserved only so
+  no one can claim it. Nothing in it is reachable.
   `public` is an ordinary workspace: what anyone may read there is an issued
   `anonymous` policy, and its maintainers hold issued owner policies. It holds
   no implicit grants (removed in 0.2.24; 0.2.23 still carried them).
@@ -404,16 +407,15 @@ Some access is held without a policy having been issued for it, declared once in
 | Any identity | `owner` on `personal.<identity>` | Your own collection itself -- `personal.<identity>.*` does not fnmatch the bare two-part name, and `CREATE COLLECTION` / `DROP COLLECTION` / `LOAD SAMPLE` all check it |
 | Any identity | `owner` on `personal.<identity>.*` | Your own namespace |
 | Any identity | `reader` on `samples.*` | Bundles to fork with `CREATE TABLE ... CLONE`; not listed |
-| Everyone, signed in or not | `reader` on `demo.*` | The ONE workspace readable without a token: what the demo site, the docs' "try it" panels and the notebooks read anonymously; not listed |
-| `PLATFORM_IDENTITIES` | `writer` on `samples.*`, `demo.*` | Something has to load and compact them |
-| `xb500` only | `owner` on `demo.*` (in place of `writer`) | The demo is rebuilt by `CREATE OR REPLACE TABLE` copies out of `public`, and replacing a table is the DROP tier |
+| `PLATFORM_IDENTITIES` | `writer` on `samples.*` | Something has to load and compact it |
 | Any signed-in identity | `reader` on `platform.*` -- a FLOOR, see below | Billing, usage and audit relations; every row filtered to the caller's own billing account (`visibility.visibility_filters`) |
 
 Each is reported under a policy label, so a service saying WHY a caller may
 read something never works it out from the workspace name: `implicit_access`
 returns the deciding grant and its label (`always-allow-personal`,
 `always-allow-read-any-authenticated-user` (`samples`),
-`always-allow-read-global-unauthenticated`,
+`always-allow-read-global-unauthenticated` (no implicit grant carries it now;
+services use it to label reads through an `anonymous` policy),
 `always-allow-platform-maintenance`, `always-allow-read-platform-own-billing-account`).
 `implicitly_readable_workspaces` is where
 a listing for a caller with no issued policies starts, and `workspace_roles`
@@ -439,7 +441,7 @@ Exempt: the `data_admin` entitlement, and the identities `opteryx_runner`
 Every relation in `platform.*` must therefore carry a `billing_account` column.
 
 The other implicit grants are checked **before** issued grants and **cap** what they cover: a
-resource in `samples.`, `demo.` or your own `personal.` is answered there and never
+resource in `samples.` or your own `personal.` is answered there and never
 falls through, which is what makes `samples.` read-only however broad a policy
 someone holds over it. A resource in ANY reserved workspace that no implicit
 grant covers is refused outright rather than handed to issued grants -- no

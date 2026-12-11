@@ -151,7 +151,7 @@ def test_platform_identities_get_no_wider_than_the_reserved_workspaces():
 def test_anonymous_has_no_personal_namespace():
     grants = implicit_grants(None)
     assert all(not g.pattern.startswith("personal.") for g in grants)
-    assert [g.role for g in grants if g.pattern == "demo.*"] == ["reader"]
+    assert not [g for g in grants if g.pattern.startswith("demo")]
     assert not [g for g in grants if g.pattern in ("public.*", "samples.*")]
 
 
