@@ -211,3 +211,18 @@ def test_factory_returning_none_raises_not_denies():
     store = FirestorePolicyStore(db_factory=lambda: None)
     with pytest.raises(PolicyStoreUnavailableError):
         store.has_any_policies("ws")
+
+
+def test_grant_hold_until_reads_the_namespace_properties():
+    db = FakeFirestoreClient()
+    store = FirestorePolicyStore(db)
+    assert store.grant_hold_until("optyk_acme") is None
+
+    db.collection("optyk_acme").document("$properties").set({"billing-account-id": "a"})
+    assert store.grant_hold_until("optyk_acme") is None
+
+    db.collection("optyk_acme").document("$properties").set({"grants-held-until-ms": 1_800_000_000_000})
+    assert store.grant_hold_until("optyk_acme") == 1_800_000_000_000
+
+    db.collection("optyk_acme").document("$properties").set({"grants-held-until-ms": "soon"})
+    assert store.grant_hold_until("optyk_acme") is None

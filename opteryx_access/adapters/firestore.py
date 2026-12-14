@@ -22,6 +22,7 @@ import uuid
 from opteryx_access.actions import action_allowed_for_role
 from opteryx_access.exceptions import PolicyStoreUnavailableError
 from opteryx_access.models import Policy
+from opteryx_access.store import GRANT_HOLD_PROPERTY
 
 
 class FirestorePolicyStore:
@@ -128,6 +129,19 @@ class FirestorePolicyStore:
         path = getattr(getattr(doc, "reference", None), "path", "") or ""
         segments = path.strip("/").split("/")
         return segments[0] if segments and segments[0] else None
+
+    def grant_hold_until(self, workspace: str) -> int | None:
+        """The workspace's grant hold (see `opteryx_access.store.GRANT_HOLD_PROPERTY`).
+
+        Read from `{workspace}/$properties`, the namespace document beside
+        `$policies` in the same database. A read failure raises: an unknown
+        hold is not "no hold".
+        """
+        snap = self._database().collection(workspace).document("$properties").get()
+        if not snap.exists:
+            return None
+        value = (snap.to_dict() or {}).get(GRANT_HOLD_PROPERTY)
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
 
     def has_any_policies(self, workspace: str) -> bool:
         # One row, not the workspace: this gates bootstrap, where the expected

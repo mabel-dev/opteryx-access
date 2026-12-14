@@ -11,6 +11,11 @@ class FakePolicyStore:
     def __init__(self) -> None:
         self._by_workspace: dict[str, dict[str, Policy]] = {}
         self._ids = itertools.count(1)
+        # workspace -> epoch ms; see `opteryx_access.store.GRANT_HOLD_PROPERTY`.
+        self.holds: dict[str, int] = {}
+
+    def grant_hold_until(self, workspace: str) -> int | None:
+        return self.holds.get(workspace)
 
     def seed(self, workspace: str, policy: Policy) -> str:
         policy_id = policy.policy_id or f"policy-{next(self._ids)}"

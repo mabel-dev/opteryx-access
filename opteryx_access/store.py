@@ -21,6 +21,19 @@ from typing import runtime_checkable
 
 from opteryx_access.models import Policy
 
+# The field on a workspace's `{workspace}/$properties` document holding the
+# epoch ms before which nobody may be GRANTed access to it. control.opteryx
+# writes it (as `GRANTS_HELD_UNTIL_PROPERTY`) on a workspace it let through the
+# billing-account age gate - a first template workspace made inside its
+# creator's first 24 hours - and sets it to that creator's `eligible_at`, so the
+# workspace cannot be shared before the gate would have let it exist.
+#
+# Read through an OPTIONAL store method, `grant_hold_until(workspace) -> int |
+# None`, deliberately outside the `PolicyStore` protocol: it is not policy
+# state, and a store that does not implement it has no holds, which is exactly
+# the behaviour before holds existed.
+GRANT_HOLD_PROPERTY = "grants-held-until-ms"
+
 
 @runtime_checkable
 class PolicyStore(Protocol):
