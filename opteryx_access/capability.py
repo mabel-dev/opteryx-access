@@ -34,6 +34,9 @@ mutations are all answered from here, so what it enforces, what it reports,
 and what it changes come from one evaluation.
 """
 
+import datetime
+import time
+
 from opteryx_access.actions import ACTION_ROLES
 from opteryx_access.checks import PLATFORM_IDENTITIES
 from opteryx_access.checks import _floor
@@ -353,6 +356,7 @@ class PermissionsCapability:
         actor = self._acting_identity(execution_context)
         pattern = validate_pattern(pattern)
         workspace = pattern.split(".", 1)[0]
+        self._refuse_while_held(store, workspace)
         return grant(
             store,
             actor=actor,
@@ -360,6 +364,33 @@ class PermissionsCapability:
             principal=principal,
             role=role,
             pattern=pattern,
+        )
+
+    @staticmethod
+    def _refuse_while_held(store: PolicyStore, workspace: str) -> None:
+        """Refuse GRANT on a workspace whose grant hold has not yet passed.
+
+        The hold is how the billing-account age gate's exception stays narrow:
+        control.opteryx lets a brand-new account create one template workspace
+        inside its first 24 hours, owned by its creator alone, and stamps this
+        hold so that workspace cannot be shared with anyone else - by a GRANT to
+        a person or to everyone - until the gate would have opened anyway. See
+        `opteryx_access.store.GRANT_HOLD_PROPERTY`.
+
+        On the SQL GRANT surface only. REVOKE is never held (taking access away
+        is always allowed), and `set_workspace_maintenance` writes its policy
+        through `grant()` directly, so turning on compaction is not held either.
+        """
+        read = getattr(store, "grant_hold_until", None)
+        if read is None:
+            return
+        until = read(workspace)
+        if until is None or int(time.time() * 1000) >= until:
+            return
+        when = datetime.datetime.fromtimestamp(until / 1000, tz=datetime.timezone.utc)
+        raise AccessDeniedError(
+            f"workspace {workspace} was created in its billing account's first 24 hours, "
+            f"so nobody else can be granted access to it until {when:%Y-%m-%d %H:%M} UTC"
         )
 
     def apply_revoke(self, execution_context, pattern: str, role: str, principal: str) -> str:

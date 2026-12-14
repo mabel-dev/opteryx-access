@@ -659,3 +659,60 @@ def test_maintenance_still_writes_the_policy_the_sql_surface_refuses():
     capability(store).set_workspace_maintenance(_alice(), "analytics", True)
 
     assert [p.principal for p in _maintenance_policies(store)] == ["federator"]
+
+
+# --- the grant hold on an age-gate-exempted workspace
+
+
+def _held_store(until_ms):
+    store = _store()
+    store.holds["analytics"] = until_ms
+    return store
+
+
+def _future_ms():
+    import time
+
+    return int(time.time() * 1000) + 3_600_000
+
+
+def test_apply_grant_is_refused_while_the_workspace_is_held():
+    store = _held_store(_future_ms())
+    with pytest.raises(AccessDeniedError, match="first 24 hours"):
+        capability(store).apply_grant(_alice(), "analytics.*", "reader", "bob")
+    assert [p.principal for p in store.list_policies("analytics")] == ["alice"]
+
+
+def test_a_grant_to_everyone_is_held_too():
+    store = _held_store(_future_ms())
+    with pytest.raises(AccessDeniedError, match="first 24 hours"):
+        capability(store).apply_grant(_alice(), "analytics.*", "reader", "*")
+
+
+def test_apply_grant_works_once_the_hold_has_passed():
+    store = _held_store(1)
+    policy_id = capability(store).apply_grant(_alice(), "analytics.*", "reader", "bob")
+    assert store.get_policy("analytics", policy_id).principal == "bob"
+
+
+def test_the_hold_is_per_workspace():
+    store = _held_store(_future_ms())
+    store.seed("other", Policy(principal="alice", role="owner", pattern="other.*"))
+    capability(store).apply_grant(_alice(), "other.*", "reader", "bob")
+
+
+def test_revoke_is_never_held():
+    store = _store()
+    store.seed("analytics", Policy(principal="bob", role="reader", pattern="analytics.*"))
+    store.holds["analytics"] = _future_ms()
+    capability(store).apply_revoke(_alice(), "analytics.*", "reader", "bob")
+    assert [p.principal for p in store.list_policies("analytics")] == ["alice"]
+
+
+def test_a_store_without_holds_holds_nothing():
+    class NoHolds(FakePolicyStore):
+        grant_hold_until = None
+
+    store = NoHolds()
+    store.seed("analytics", Policy(principal="alice", role="owner", pattern="analytics.*"))
+    capability(store).apply_grant(_alice(), "analytics.*", "reader", "bob")
