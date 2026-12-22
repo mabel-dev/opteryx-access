@@ -38,6 +38,7 @@ which implements each over the input it needs.
 from opteryx_access.actions import ACTION_ROLES
 from opteryx_access.actions import DATA_ACTIONS
 from opteryx_access.actions import POLICY_ADMINISTRATION_ACTIONS
+from opteryx_access.actions import SERVICE_ACTIONS
 from opteryx_access.actions import SUPER_ACTIONS
 from opteryx_access.actions import action_allowed_for_role
 from opteryx_access.actions import allowed_roles
@@ -64,6 +65,7 @@ from opteryx_access.checks import implicit_access
 from opteryx_access.checks import implicit_grants
 from opteryx_access.checks import implicitly_readable_workspaces
 from opteryx_access.checks import is_anonymous
+from opteryx_access.checks import require_sudo
 from opteryx_access.checks import workspace_roles
 from opteryx_access.entitlements import ENTITLEABLE_ACTIONS
 from opteryx_access.entitlements import ENTITLEMENT_KINDS
@@ -169,6 +171,7 @@ __all__ = [
     "PolicyStore",
     "PolicyStoreRequiredError",
     "PolicyStoreUnavailableError",
+    "SERVICE_ACTIONS",
     "SUPER_ACTIONS",
     "SelfAccessError",
     "SudoRequiredError",
@@ -201,6 +204,7 @@ __all__ = [
     "parse_entitlement_name",
     "parse_policy_claim",
     "pattern_level",
+    "require_sudo",
     "resolve_entitlements",
     "resource_matches",
     "revoke",

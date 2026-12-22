@@ -33,11 +33,14 @@ for the reason spelled out in `can_perform_action`.
 import os
 from collections.abc import Iterable
 
+from opteryx_access.actions import ACTION_ROLES
+from opteryx_access.actions import SERVICE_ACTIONS
 from opteryx_access.actions import action_allowed_for_role
 from opteryx_access.actions import is_super
 from opteryx_access.actions import sudo_active
 from opteryx_access.entitlements import entitlement_permits
 from opteryx_access.entitlements import entitlement_permits_workspace_action
+from opteryx_access.exceptions import InvalidActionError
 from opteryx_access.exceptions import SudoRequiredError
 from opteryx_access.models import Entitlement
 from opteryx_access.models import Grant
@@ -503,7 +506,7 @@ def can_perform_action(
         grants, resource, action, identity=identity, entitlements=entitlements
     ):
         return False
-    _require_sudo(action, sudo_until)
+    require_sudo(action, sudo_until)
     return True
 
 
@@ -522,11 +525,23 @@ def can_perform_workspace_action(
     """
     if not _role_permits_workspace_action(grants, workspace, action, entitlements=entitlements):
         return False
-    _require_sudo(action, sudo_until)
+    require_sudo(action, sudo_until)
     return True
 
 
-def _require_sudo(action: str, sudo_until: float | None) -> None:
+def require_sudo(action: str, sudo_until: float | None) -> None:
+    """Raise if `action` needs sudo mode and the caller is not in it.
+
+    For a service that decides the permission itself (`SERVICE_ACTIONS`). Ask it
+    AFTER that decision: passing says nothing about whether the caller may.
+
+    Raises:
+        InvalidActionError: `action` is not one this package knows. A misspelt
+            name would otherwise pass as an action that needs no sudo mode.
+        SudoRequiredError: it is a super action and the caller is not in sudo mode.
+    """
+    if action not in ACTION_ROLES and action not in SERVICE_ACTIONS:
+        raise InvalidActionError(f"unknown action {action!r}")
     if is_super(action) and not sudo_active(sudo_until):
         raise SudoRequiredError(action)
 

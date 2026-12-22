@@ -128,6 +128,27 @@ Three roles, and the line between each pair is a sentence:
 | `AUTOMATE` | owner | Tasks, triggers, and materialized views -- see below |
 | `GRANT`, `REVOKE` | owner | Who else holds a role here |
 
+### Sudo mode
+
+`SUPER_ACTIONS` need the caller to be in sudo mode -- a `sudo_until` claim still
+ahead, earned with an emailed code -- as well as being allowed to do them:
+
+| Action | What it covers |
+|---|---|
+| `CREATE_WORKSPACE` | Not asked for a workspace made from a template |
+| `CREATE_BILLING_ACCOUNT`, `DELETE_BILLING_ACCOUNT` | |
+| `CHANGE_CARD` | Saving, replacing or removing the card an account pays with |
+
+All are `SERVICE_ACTIONS`: no role here confers them. The service settles the
+permission first, then calls `require_sudo(action, sudo_until)`,
+which raises `SudoRequiredError`.
+
+Only a browser sign-in can enter sudo mode, so service accounts, client secrets
+and OAuth apps cannot perform any of these.
+
+Deleting a workspace is `DROP WORKSPACE`, and SQL is not subject to sudo mode:
+Studio asks for it before sending the statement, and the engine does not check.
+
 ### Automation is owner-tier
 
 `AUTOMATE` gates creating, dropping, suspending, resuming, and re-pinning the

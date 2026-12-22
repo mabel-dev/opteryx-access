@@ -11,6 +11,8 @@ from opteryx_access.actions import sudo_active
 from opteryx_access.capability import capability
 from opteryx_access.checks import can_perform_action
 from opteryx_access.checks import can_perform_workspace_action
+from opteryx_access.checks import require_sudo
+from opteryx_access.exceptions import InvalidActionError
 from opteryx_access.exceptions import SudoRequiredError
 from opteryx_access.models import Grant
 from opteryx_access.models import Policy
@@ -35,8 +37,36 @@ def _workspace(grants, **kw):
 both = pytest.mark.parametrize("check", [_table, _workspace])
 
 
-def test_every_super_action_is_a_real_action():
-    assert actions.SUPER_ACTIONS <= set(actions.ACTION_ROLES)
+def test_the_super_actions():
+    assert actions.SUPER_ACTIONS == {
+        "CREATE_WORKSPACE",
+        "CREATE_BILLING_ACCOUNT",
+        "DELETE_BILLING_ACCOUNT",
+        "CHANGE_CARD",
+    }
+
+
+def test_no_role_confers_a_service_action():
+    assert not actions.SERVICE_ACTIONS & set(actions.ACTION_ROLES)
+
+
+@pytest.mark.parametrize("action", sorted(actions.SUPER_ACTIONS))
+def test_a_service_can_require_sudo(action):
+    with pytest.raises(SudoRequiredError) as caught:
+        require_sudo(action, None)
+    assert caught.value.action == action
+    with pytest.raises(SudoRequiredError):
+        require_sudo(action, time.time() - 1)
+    require_sudo(action, time.time() + 60)
+
+
+def test_requiring_sudo_for_an_unknown_action_is_an_error():
+    with pytest.raises(InvalidActionError):
+        require_sudo("CHANGE_CRAD", time.time() + 60)
+
+
+def test_dropping_through_sql_never_asks_for_sudo():
+    assert can_perform_workspace_action(OWNER, "ws", "DROP") is True
 
 
 @both

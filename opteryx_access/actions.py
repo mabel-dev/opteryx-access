@@ -76,6 +76,23 @@ POLICY_ADMINISTRATION_ACTIONS: frozenset[str] = frozenset({"GRANT", "REVOKE"})
 DATA_ACTIONS: frozenset[str] = frozenset(ACTION_ROLES) - POLICY_ADMINISTRATION_ACTIONS
 
 
+# Actions performed by a service rather than on a resource. Who may do them is a
+# billing question the service answers itself (see "Scope" in the README), so
+# they have no entry in `ACTION_ROLES` and no role here confers them. They are
+# named here only for sudo mode: having decided the caller may, the service asks
+# `opteryx_access.checks.require_sudo`.
+SERVICE_ACTIONS: frozenset[str] = frozenset(
+    {
+        # Not asked when the workspace is made from a template.
+        "CREATE_WORKSPACE",
+        "CREATE_BILLING_ACCOUNT",
+        "DELETE_BILLING_ACCOUNT",
+        # Saving, replacing or removing the card an account pays with.
+        "CHANGE_CARD",
+    }
+)
+
+
 # The "super" actions: ones that also need the caller to be in sudo mode, having
 # confirmed who they are with an emailed code in the last few minutes. An extra
 # condition on top of `ACTION_ROLES`, never a substitute for it, and deliberately
@@ -83,7 +100,10 @@ DATA_ACTIONS: frozenset[str] = frozenset(ACTION_ROLES) - POLICY_ADMINISTRATION_A
 #
 # An action here covers EVERYTHING checked under its name, so a sensitive case
 # inside a broad action needs a name of its own first.
-SUPER_ACTIONS: frozenset[str] = frozenset()
+#
+# Nothing done through SQL is here. Deleting a workspace is DROP WORKSPACE, so
+# Studio asks for sudo mode before sending it and the engine does not.
+SUPER_ACTIONS: frozenset[str] = SERVICE_ACTIONS
 
 
 def is_super(action: str) -> bool:
