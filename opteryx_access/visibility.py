@@ -48,6 +48,19 @@ ROW_FILTER_COLUMN = "billing_account"
 # with `Eq`, so it is a literal, not a glob.
 EVERY_ACCOUNT = "*"
 
+# Relations whose rows belong to ONE PERSON in the account, not to the account:
+# what each identity ran, SQL text included. Being in the same account is not
+# enough to read them, whatever the caller's role in it.
+#
+# A pattern for the same reason as the namespace: a relation added to the
+# collection is covered the day it is created, and must carry `submitted_by`.
+# The engine applies every key a relation matches, so this narrows the account
+# filter and never replaces it.
+OWN_ROWS_NAMESPACE = f"{PLATFORM_WORKSPACE}.activity.*"
+
+# The column every relation in `OWN_ROWS_NAMESPACE` carries.
+OWN_ROWS_COLUMN = "submitted_by"
+
 # The entitlement (as issued by the identity system) that lifts the filter:
 # holders see every account's rows -- platform health, support.
 DATA_ADMIN_ENTITLEMENT = "data_admin"
@@ -72,7 +85,7 @@ ROW_FILTER_EXEMPT_IDENTITIES: frozenset[str] = frozenset({"opteryx_runner", "xb5
 # the way the refreshes once were. Retire with `federator`.
 ROW_FILTER_EXEMPT_BILLING_ACCOUNTS: frozenset[str] = frozenset({"federator"})
 
-# A value no billing account can hold, so the filter matches nothing.
+# A value no billing account or identity can hold, so the filter matches nothing.
 #
 # Not an empty predicate list: opteryx documents `[]` as "no rows visible", but
 # builds it as an `Eq(True, False)` literal comparison the c-native engine
@@ -121,7 +134,8 @@ def visibility_filters(
     Returns `{}` for an exempt caller (see `is_row_filter_exempt`), otherwise
     `{ROW_FILTERED_NAMESPACE: [[(col, "Eq", account)], [(col, "Eq", EVERY_ACCOUNT)]]}`
     -- the caller's rows or every account's -- with `DENY_ALL_ACCOUNT` as the
-    account when it is unknown. A caller with no account still sees the rows
+    account when it is unknown, and `OWN_ROWS_NAMESPACE` narrowed further to the
+    rows the caller submitted (none, when the identity is unknown). A caller with no account still sees the rows
     belonging to every account (the standard rate cards), which is no one's.
     """
     if is_row_filter_exempt(
@@ -135,5 +149,8 @@ def visibility_filters(
         ROW_FILTERED_NAMESPACE: [
             [(ROW_FILTER_COLUMN, "Eq", account)],
             [(ROW_FILTER_COLUMN, "Eq", EVERY_ACCOUNT)],
-        ]
+        ],
+        OWN_ROWS_NAMESPACE: [
+            [(OWN_ROWS_COLUMN, "Eq", (identity or "").strip() or DENY_ALL_ACCOUNT)],
+        ],
     }

@@ -89,13 +89,14 @@ def test_workspace_roles_lists_the_floor_after_issued_grants():
 # --- the row filter ----------------------------------------------------------
 
 
-def _own(account):
-    """The filter a non-exempt caller billed to `account` gets."""
+def _own(account, identity):
+    """The filter a non-exempt `identity` billed to `account` gets."""
     return {
         "platform.*": [
             [("billing_account", "Eq", account)],
             [("billing_account", "Eq", EVERY_ACCOUNT)],
-        ]
+        ],
+        "platform.activity.*": [[("submitted_by", "Eq", identity)]],
     }
 
 
@@ -109,14 +110,14 @@ def test_one_namespace_covers_every_platform_relation():
 
 def test_a_caller_sees_their_own_account():
     filters = visibility_filters(identity="ginny", billing_account="QI0xJ2yX93PwMCVT10AD")
-    assert filters == _own("QI0xJ2yX93PwMCVT10AD")
+    assert filters == _own("QI0xJ2yX93PwMCVT10AD", "ginny")
 
 
 def test_an_unknown_account_is_denied_never_unfiltered():
     for account in (None, "", "   "):
         for identity in ("ginny", None):
             filters = visibility_filters(identity=identity, billing_account=account)
-            assert filters == _own(DENY_ALL_ACCOUNT)
+            assert filters == _own(DENY_ALL_ACCOUNT, identity or DENY_ALL_ACCOUNT)
 
 
 def test_data_admin_is_exempt_in_either_spelling():
@@ -145,7 +146,8 @@ def test_platform_jobs_that_compute_over_every_account_are_exempt():
 
 def test_the_house_account_itself_is_not_exempt():
     # Exempting the account would exempt every house user.
-    assert visibility_filters(identity="joocer", billing_account="opteryx") == _own("opteryx")
+    filters = visibility_filters(identity="joocer", billing_account="opteryx")
+    assert filters == _own("opteryx", "joocer")
 
 
 def test_the_legacy_federator_account_stays_exempt():
@@ -171,3 +173,18 @@ def test_rows_belonging_to_every_account_are_visible_to_every_caller():
 def test_every_account_is_a_literal_no_account_can_hold():
     assert EVERY_ACCOUNT == "*"
     assert EVERY_ACCOUNT != DENY_ALL_ACCOUNT
+
+
+def test_query_history_is_the_callers_own_rows_whatever_their_role():
+    for entitlements in ([], ["user_admin"], ["platform_admin"]):
+        filters = visibility_filters(
+            identity="ginny", billing_account="acme", entitlements=entitlements
+        )
+        assert filters["platform.activity.*"] == [[("submitted_by", "Eq", "ginny")]]
+        assert filters["platform.*"][0] == [("billing_account", "Eq", "acme")]
+
+
+def test_query_history_without_an_identity_is_denied():
+    for identity in (None, "", "  "):
+        filters = visibility_filters(identity=identity, billing_account="acme")
+        assert filters["platform.activity.*"] == [[("submitted_by", "Eq", DENY_ALL_ACCOUNT)]]

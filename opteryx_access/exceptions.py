@@ -32,6 +32,20 @@ class AccessDeniedError(OpteryxAccessError):
     """The actor lacks administrative authority over the pattern in question."""
 
 
+class SudoRequiredError(OpteryxAccessError):
+    """The caller may do this, but has to enter sudo mode first.
+
+    Raised only once their role has been found to allow the action, so nobody is
+    asked for a code they could not use. An exception rather than `False` so
+    that a service can tell it from "you may not", and so that one which has not
+    learned about it refuses the action instead of allowing it.
+    """
+
+    def __init__(self, action: str) -> None:
+        super().__init__(f"{action} needs sudo mode")
+        self.action = action
+
+
 class PolicyConflictError(OpteryxAccessError):
     """The requested grant duplicates or is made redundant by an existing policy."""
 

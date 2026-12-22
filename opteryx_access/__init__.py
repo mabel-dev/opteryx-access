@@ -38,8 +38,11 @@ which implements each over the input it needs.
 from opteryx_access.actions import ACTION_ROLES
 from opteryx_access.actions import DATA_ACTIONS
 from opteryx_access.actions import POLICY_ADMINISTRATION_ACTIONS
+from opteryx_access.actions import SUPER_ACTIONS
 from opteryx_access.actions import action_allowed_for_role
 from opteryx_access.actions import allowed_roles
+from opteryx_access.actions import is_super
+from opteryx_access.actions import sudo_active
 from opteryx_access.audit import AUDIT_LOGGER_NAME
 from opteryx_access.audit import set_audit_sink
 from opteryx_access.capability import PermissionsCapability
@@ -83,6 +86,7 @@ from opteryx_access.exceptions import PolicyNotFoundError
 from opteryx_access.exceptions import PolicyStoreRequiredError
 from opteryx_access.exceptions import PolicyStoreUnavailableError
 from opteryx_access.exceptions import SelfAccessError
+from opteryx_access.exceptions import SudoRequiredError
 from opteryx_access.exceptions import WorkspaceAlreadyBootstrappedError
 from opteryx_access.grants import bootstrap_workspace
 from opteryx_access.grants import find_conflict
@@ -113,6 +117,8 @@ from opteryx_access.store import PolicyStore
 from opteryx_access.visibility import DATA_ADMIN_ENTITLEMENT
 from opteryx_access.visibility import DENY_ALL_ACCOUNT
 from opteryx_access.visibility import EVERY_ACCOUNT
+from opteryx_access.visibility import OWN_ROWS_COLUMN
+from opteryx_access.visibility import OWN_ROWS_NAMESPACE
 from opteryx_access.visibility import ROW_FILTER_COLUMN
 from opteryx_access.visibility import ROW_FILTER_EXEMPT_BILLING_ACCOUNTS
 from opteryx_access.visibility import ROW_FILTER_EXEMPT_IDENTITIES
@@ -133,6 +139,8 @@ __all__ = [
     "EVERY_ACCOUNT",
     "FIELDNOTES_COLLECTION",
     "GLOBAL_UNAUTHENTICATED_READ_POLICY",
+    "OWN_ROWS_COLUMN",
+    "OWN_ROWS_NAMESPACE",
     "PERSONAL_POLICY",
     "PLATFORM_IDENTITIES",
     "PLATFORM_MAINTENANCE_POLICY",
@@ -161,10 +169,14 @@ __all__ = [
     "PolicyStore",
     "PolicyStoreRequiredError",
     "PolicyStoreUnavailableError",
+    "SUPER_ACTIONS",
     "SelfAccessError",
+    "SudoRequiredError",
     "WorkspaceAlreadyBootstrappedError",
     "action_allowed_for_role",
     "allowed_roles",
+    "is_super",
+    "sudo_active",
     "bootstrap_workspace",
     "can_administer_pattern",
     "can_perform_action",

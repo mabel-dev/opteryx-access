@@ -45,6 +45,7 @@ from opteryx_access.checks import can_administer_pattern
 from opteryx_access.checks import can_perform_action
 from opteryx_access.checks import can_perform_workspace_action
 from opteryx_access.checks import maintenance_identity
+from opteryx_access.checks import role_permits_action
 from opteryx_access.entitlements import parse_entitlement_claim
 from opteryx_access.entitlements import resolve_entitlements
 from opteryx_access.exceptions import AccessDeniedError
@@ -68,6 +69,12 @@ __all__ = ("PermissionsCapability", "capability")
 def _identity(execution_context) -> str | None:
     """The identity the session is running as, or None if anonymous."""
     return getattr(execution_context, "user", None)
+
+
+def _sudo_until(execution_context) -> float | None:
+    """When the session's sudo mode ends, or None. Absent on an engine that does
+    not carry it, which reads as "not in sudo mode"."""
+    return getattr(execution_context, "sudo_until", None)
 
 
 def _entitlements(execution_context) -> list:
@@ -143,6 +150,7 @@ class PermissionsCapability:
             action,
             identity=_identity(execution_context),
             entitlements=_entitlements(execution_context),
+            sudo_until=_sudo_until(execution_context),
         )
 
     def can_perform_workspace_action(self, execution_context, workspace: str, action: str) -> bool:
@@ -151,6 +159,7 @@ class PermissionsCapability:
             workspace,
             action,
             entitlements=_entitlements(execution_context),
+            sudo_until=_sudo_until(execution_context),
         )
 
     def can_principal_perform_action(self, principal: str, resource: str, action: str) -> bool:
@@ -168,7 +177,7 @@ class PermissionsCapability:
         there: a caller's own authority is not transferable by naming somebody
         else.
 
-        Evaluated by the same `can_perform_action` the session-scoped check
+        Evaluated by the same `role_permits_action` the session-scoped check
         uses, so a principal is judged by exactly the rules that would judge
         them if they ran the query themselves -- implicit grants included,
         since those are theirs whatever any store holds.
@@ -200,7 +209,9 @@ class PermissionsCapability:
             )
 
         workspace = normalize(resource).split(".", 1)[0]
-        return can_perform_action(
+        # By role alone: this is about somebody with no session here, so whether
+        # they are in sudo mode is not a question that has an answer.
+        return role_permits_action(
             grants_for_principal(self._store, workspace=workspace, identity=principal),
             resource,
             action,

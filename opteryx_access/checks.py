@@ -34,8 +34,11 @@ import os
 from collections.abc import Iterable
 
 from opteryx_access.actions import action_allowed_for_role
+from opteryx_access.actions import is_super
+from opteryx_access.actions import sudo_active
 from opteryx_access.entitlements import entitlement_permits
 from opteryx_access.entitlements import entitlement_permits_workspace_action
+from opteryx_access.exceptions import SudoRequiredError
 from opteryx_access.models import Entitlement
 from opteryx_access.models import Grant
 from opteryx_access.models import Policy
@@ -345,7 +348,7 @@ def implicit_grants(identity: str | None) -> list[Grant]:
     return [held for held, _label in _implicit(identity) + _floor(identity)]
 
 
-def can_perform_action(
+def role_permits_action(
     grants: Iterable[Grant],
     resource: str,
     action: str,
@@ -438,7 +441,7 @@ def can_perform_action(
     return False
 
 
-def can_perform_workspace_action(
+def _role_permits_workspace_action(
     grants: Iterable[Grant],
     workspace: str,
     action: str = "ALTER",
@@ -447,7 +450,7 @@ def can_perform_workspace_action(
 ) -> bool:
     """Whether any grant in `grants` permits `action` at the whole-workspace level.
 
-    Deliberately not `can_perform_action`: that function reads a name with no
+    Deliberately not `role_permits_action`: that function reads a name with no
     dots as a local table and short-circuits to READ-only, so a bare
     workspace name can never clear it there.
 
@@ -476,6 +479,56 @@ def can_perform_workspace_action(
         if resource_matches(workspace, covered):
             return True
     return False
+
+
+def can_perform_action(
+    grants: Iterable[Grant],
+    resource: str,
+    action: str,
+    *,
+    identity: str | None,
+    entitlements: Iterable[Entitlement] = (),
+    sudo_until: float | None = None,
+) -> bool:
+    """Whether this caller may perform `action` on `resource` now.
+
+    `role_permits_action` decides the permission. If it allows a super action
+    (`SUPER_ACTIONS`), the caller must also be in sudo mode: `sudo_until` is
+    their token's claim of that name.
+
+    Raises:
+        SudoRequiredError: the caller's role allows it but they are not in sudo mode.
+    """
+    if not role_permits_action(
+        grants, resource, action, identity=identity, entitlements=entitlements
+    ):
+        return False
+    _require_sudo(action, sudo_until)
+    return True
+
+
+def can_perform_workspace_action(
+    grants: Iterable[Grant],
+    workspace: str,
+    action: str = "ALTER",
+    *,
+    entitlements: Iterable[Entitlement] = (),
+    sudo_until: float | None = None,
+) -> bool:
+    """`can_perform_action` for a whole workspace, with the same sudo rule.
+
+    Raises:
+        SudoRequiredError: the caller's role allows it but they are not in sudo mode.
+    """
+    if not _role_permits_workspace_action(grants, workspace, action, entitlements=entitlements):
+        return False
+    _require_sudo(action, sudo_until)
+    return True
+
+
+def _require_sudo(action: str, sudo_until: float | None) -> None:
+    if is_super(action) and not sudo_active(sudo_until):
+        raise SudoRequiredError(action)
 
 
 def can_administer_pattern(policies: Iterable[Policy], identity: str, pattern: str) -> bool:

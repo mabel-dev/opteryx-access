@@ -12,6 +12,8 @@ correct for a future action whose requirement isn't simply "this rank and
 above".
 """
 
+import time
+
 ACTION_ROLES = {
     "READ": {"reader", "writer", "owner"},
     "DELETE": {"writer", "owner"},
@@ -72,6 +74,32 @@ POLICY_ADMINISTRATION_ACTIONS: frozenset[str] = frozenset({"GRANT", "REVOKE"})
 
 # Everything else: the actions a query engine can be asked to perform.
 DATA_ACTIONS: frozenset[str] = frozenset(ACTION_ROLES) - POLICY_ADMINISTRATION_ACTIONS
+
+
+# The "super" actions: ones that also need the caller to be in sudo mode, having
+# confirmed who they are with an emailed code in the last few minutes. An extra
+# condition on top of `ACTION_ROLES`, never a substitute for it, and deliberately
+# not a role: a role can be granted, and this must not be.
+#
+# An action here covers EVERYTHING checked under its name, so a sensitive case
+# inside a broad action needs a name of its own first.
+SUPER_ACTIONS: frozenset[str] = frozenset()
+
+
+def is_super(action: str) -> bool:
+    """Whether `action` needs sudo mode as well as a role."""
+    return action in SUPER_ACTIONS
+
+
+def sudo_active(sudo_until, now: float | None = None) -> bool:
+    """Whether a token's `sudo_until` claim (epoch seconds) is still ahead.
+
+    Anything that is not a number is "no": the claim is absent from most tokens,
+    and a value this cannot read must not count as a confirmation.
+    """
+    if isinstance(sudo_until, bool) or not isinstance(sudo_until, (int, float)):
+        return False
+    return (time.time() if now is None else now) < sudo_until
 
 
 def allowed_roles(action: str) -> frozenset[str]:
